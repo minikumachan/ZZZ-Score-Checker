@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ゼンレスゾーンゼロ 戦略データベース (Pro Edition)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sidebar-width: 260px;
+            --header-height: 64px;
+        }
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f1f5f9; /* slate-100 */
+            color: #1e293b; /* slate-800 */
+        }
+        .nav-link.active {
+            background-color: #334155; /* slate-700 */
+            color: #f59e0b; /* amber-500 */
+            font-weight: 600;
+        }
+        .nav-link.active svg {
+            color: #f59e0b; /* amber-500 */
+        }
+        .card {
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out, opacity 0.3s;
+        }
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);
+        }
+        .modal-bg { background-color: rgba(0, 0, 0, 0.7); backdrop-filter: blur(4px); }
+        .modal-content {
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .chart-container { position: relative; width: 100%; max-width: 400px; margin: auto; height: 300px; }
+        @media (min-width: 768px) { .chart-container { height: 350px; } }
+
+        /* Attribute Colors */
+        .attribute-physical { background-color: #a1a1aa; color: white; }
+        .attribute-fire { background-color: #ef4444; color: white; }
+        .attribute-ice { background-color: #38bdf8; color: white; }
+        .attribute-electric { background-color: #60a5fa; color: white; }
+        .attribute-aether { background-color: #a78bfa; color: white; }
+        .attribute-玄墨 { background-color: #4b5563; color: white; }
+        
+        /* Role Colors */
+        .role-強攻 { background-color: #dc2626; color: white; }
+        .role-撃破 { background-color: #f97316; color: white; }
+        .role-異常 { background-color: #9333ea; color: white; }
+        .role-支援 { background-color: #16a34a; color: white; }
+        .role-防護 { background-color: #2563eb; color: white; }
+        .role-命破 { background-color: #db2777; color: white; }
+
+        /* Rarity */
+        .rarity-s { background: linear-gradient(135deg, #fef08a, #facc15); color: #422006; border: 1px solid #ca8a04; }
+        .rarity-a { background: linear-gradient(135deg, #d8b4fe, #a855f7); color: white; border: 1px solid #7e22ce; }
+        
+        /* Scrollbar */
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #e2e8f0; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 3px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        #sidebar .custom-scroll::-webkit-scrollbar-track { background: #1e293b; }
+        #sidebar .custom-scroll::-webkit-scrollbar-thumb { background: #475569; }
+        #sidebar .custom-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* Custom UI Styles */
+        .chat-bubble-user { background-color: #f59e0b; color: white; align-self: flex-end; border-radius: 1rem 1rem 0 1rem; }
+        .chat-bubble-ai { background-color: #e2e8f0; color: #1e293b; align-self: flex-start; border-radius: 1rem 1rem 1rem 0; }
+        .form-select {
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-position: right 0.5rem center;
+            background-repeat: no-repeat;
+            background-size: 1.5em 1.5em;
+            padding-right: 2.5rem;
+        }
+        .agent-unowned { opacity: 0.6; filter: grayscale(50%); }
+        .char-selected {
+            background-color: #fffbeb; /* amber-50 */
+            border-color: #f59e0b !important; /* amber-500 */
+            font-weight: 600;
+            box-shadow: 0 0 0 2px #facc15; /* amber-400 */
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="flex h-screen bg-slate-100">
+        <aside id="sidebar" class="bg-slate-800 text-slate-200 w-[var(--sidebar-width)] flex-shrink-0 flex flex-col fixed lg:relative inset-y-0 left-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out z-50">
+            <div class="px-6 py-4 flex items-center justify-center border-b border-slate-700">
+                <h1 class="text-xl font-bold text-white tracking-wider">ZZZ DB Pro</h1>
+            </div>
+            <nav class="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scroll">
+                <a href="#" onclick="changeSection('agents')" id="nav-agents" class="nav-link flex items-center px-4 py-3 rounded-lg transition-colors duration-200 hover:bg-slate-700 active">
+                    <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M15 21v-1a6 6 0 00-5.197-5.975M15 15a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    エージェント
+                </a>
+                <a href="#" onclick="changeSection('wEngines')" id="nav-wEngines" class="nav-link flex items-center px-4 py-3 rounded-lg transition-colors duration-200 hover:bg-slate-700">
+                    <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"></path></svg>
+                    音動機
+                </a>
+                <a href="#" onclick="changeSection('discs')" id="nav-discs" class="nav-link flex items-center px-4 py-3 rounded-lg transition-colors duration-200 hover:bg-slate-700">
+                    <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    ドライバディスク
+                </a>
+                <a href="#" onclick="changeSection('my-builds')" id="nav-my-builds" class="nav-link flex items-center px-4 py-3 rounded-lg transition-colors duration-200 hover:bg-slate-700">
+                    <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                    マイビルド
+                </a>
+                <a href="#" onclick="changeSection('ai-strategy')" id="nav-ai-strategy" class="nav-link flex items-center px-4 py-3 rounded-lg transition-colors duration-200 hover:bg-slate-700">
+                    <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                    AI戦略室
+                </a>
+            </nav>
+        </aside>
+
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <header class="bg-white shadow-md h-[var(--header-height)] flex items-center justify-between px-6 py-2">
+                <button id="menu-btn" class="lg:hidden text-slate-600 hover:text-amber-500 focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div class="text-xl font-bold text-slate-700" id="header-title">エージェント</div>
+                <div id="header-actions" class="flex items-center gap-4"></div>
+            </header>
+
+            <main class="flex-1 overflow-x-hidden overflow-y-auto bg-slate-100 p-4 sm:p-6 lg:p-8">
+                <div id="content-wrapper">
+                    <div id="agents-section">
+                        <div class="bg-white p-4 rounded-xl shadow-md mb-6">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                                    <input type="text" id="agent-search" placeholder="名前で検索..." class="col-span-1 sm:col-span-2 lg:col-span-1 w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent">
+                                    <select id="attribute-filter" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent form-select"><option value="all">全属性</option></select>
+                                    <select id="role-filter" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent form-select"><option value="all">全役割</option></select>
+                                    <select id="faction-filter" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent form-select"><option value="all">全陣営</option></select>
+                                    <select id="rarity-filter" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent form-select"><option value="all">全レアリティ</option><option value="S">Sランク</option><option value="A">Aランク</option></select>
+                                </div>
+                        </div>
+                        <div id="agent-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6"></div>
+                         <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md mt-12">
+                             <h2 class="text-2xl font-bold text-center mb-6 text-slate-800">エージェント分布サマリー</h2>
+                             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                 <div>
+                                     <h3 class="text-xl font-semibold text-center mb-4 text-slate-700">役割分布</h3>
+                                     <div class="chart-container"><canvas id="role-chart"></canvas></div>
+                                 </div>
+                                 <div>
+                                     <h3 class="text-xl font-semibold text-center mb-4 text-slate-700">属性分布</h3>
+                                     <div class="chart-container"><canvas id="attribute-chart"></canvas></div>
+                                 </div>
+                             </div>
+                         </div>
+                    </div>
+
+                    <div id="wEngines-section" class="hidden">
+                        <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md mb-8">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <input type="text" id="wEngine-search" placeholder="音動機名で検索..." class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent">
+                                <select id="wEngine-rank-filter" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent form-select"><option value="all">全ランク</option><option value="S">Sランク</option><option value="A">Aランク</option></select>
+                                <select id="wEngine-role-filter" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent form-select"><option value="all">全役割</option></select>
+                            </div>
+                        </div>
+                        <div id="wEngine-list" class="space-y-4"></div>
+                    </div>
+
+                    <div id="discs-section" class="hidden">
+                        <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md mb-8">
+                                <input type="text" id="disc-search" placeholder="ディスク名または効果で検索..." class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent">
+                        </div>
+                        <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md my-8">
+                            <h3 class="text-2xl font-bold text-center mb-6 text-slate-800">ドライバディスク ステータス成長値</h3>
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                <div>
+                                    <h4 class="text-xl font-semibold mb-3 text-slate-800 text-center">メインステータス</h4>
+                                    <div class="overflow-x-auto rounded-lg border"><table class="w-full text-sm text-left text-slate-500"><thead class="text-xs text-slate-700 uppercase bg-slate-100"><tr><th scope="col" class="px-4 py-3">ステータス</th><th scope="col" class="px-4 py-3">初期値 (+0)</th><th scope="col" class="px-4 py-3">1HIT毎の上昇量</th></tr></thead><tbody id="main-stats-table"></tbody></table></div>
+                                </div>
+                                <div>
+                                    <h4 class="text-xl font-semibold mb-3 text-slate-800 text-center">サブステータス</h4>
+                                    <div class="overflow-x-auto rounded-lg border"><table class="w-full text-sm text-left text-slate-500"><thead class="text-xs text-slate-700 uppercase bg-slate-100"><tr><th scope="col" class="px-4 py-3">ステータス</th><th scope="col" class="px-4 py-3">初期値 (+0)</th><th scope="col" class="px-4 py-3">1HIT毎の上昇量</th></tr></thead><tbody id="sub-stats-table"></tbody></table></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="disc-list" class="space-y-6"></div>
+                    </div>
+                    
+                    <div id="my-builds-section" class="hidden">
+                         <div id="my-builds-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                            </div>
+                    </div>
+
+                    <div id="ai-strategy-section" class="hidden">
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md">
+                                <h3 class="text-2xl font-bold text-center mb-4 text-slate-800">✨ AI戦略チャット</h3>
+                                <div id="chat-window" class="h-96 overflow-y-auto p-4 bg-slate-100 rounded-lg mb-4 flex flex-col space-y-4 custom-scroll"><div class="chat-bubble-ai p-3 rounded-lg max-w-xs lg:max-w-md">こんにちは！<br>下の「パーソナルAI分析」ボタンを押すと、あなたの所持キャラやビルドに基づいた、より正確なアドバイスが可能です。</div></div>
+                                <div class="flex gap-2">
+                                    <input type="text" id="chat-input" placeholder="例：猫又の立ち回りを教えて" class="flex-grow p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-400 focus:border-transparent">
+                                    <button id="chat-submit" class="bg-amber-400 hover:bg-amber-500 text-white font-bold py-2 px-4 rounded-lg transition duration-300">送信</button>
+                                </div>
+                                <button id="personal-ai-submit" class="mt-2 w-full bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300 transform hover:scale-105">
+                                    🚀 パーソナルAI分析 (マイキャラ・ビルド情報を使用)
+                                </button>
+                            </div>
+                            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md">
+                                <h3 class="text-2xl font-bold text-center mb-4 text-slate-800">📜 攻略ガイド生成</h3>
+                                 <p class="text-slate-600 text-center mb-4 text-sm">攻略したいボスやコンテンツ名を入力してください。</p>
+                                <div class="flex gap-2 mb-4">
+                                    <input type="text" id="guide-input" placeholder="例：零号ホロウ" class="flex-grow p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:border-transparent">
+                                    <button id="guide-submit" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">生成</button>
+                                </div>
+                                <div id="guide-output" class="h-96 overflow-y-auto p-4 bg-slate-100 rounded-lg custom-scroll"><p class="text-slate-500">ここにAIによる攻略ガイドが生成されます。</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div id="modal-container" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-bg transition-opacity duration-300"></div>
+    
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-40 hidden lg:hidden"></div>
+
+    <script>
+        // --- DATABASE ---
+        // These constants are used for dynamic styling based on data.
+        const attributeClasses = { '物理': 'attribute-physical', '炎': 'attribute-fire', '氷': 'attribute-ice', '電気': 'attribute-electric', 'エーテル': 'attribute-aether', '玄墨': 'attribute-玄墨' };
+        const rarityClasses = { 'S': 'rarity-s', 'A': 'rarity-a' };
+        const attributeColors = { '物理': '#a1a1aa', '炎': '#ef4444', '氷': '#38bdf8', '電気': '#60a5fa', 'エーテル': '#a78bfa', '玄墨': '#4b5563' };
+        const roleColors = { '強攻': '#dc2626', '撃破': '#f97316', '異常': '#9333ea', '支援': '#16a34a', '防護': '#2563eb', '命破': '#db2777' };
+    
+        // Global variables for the application state
+        let allAgents = [];
+        let allWEngines = [];
+        let allDiscs = [];
+        let roleChart, attributeChart;
+        let myCharacters = []; // Stores IDs of owned agents
+        let myBuilds = []; // Stores user-created build objects
+    
+        // Data for Driver Disc stat growth tables
+        const mainStatsGrowth = [
+            { name: 'HP (実数値)', initial: '550', perHit: '330' }, { name: 'HP (%)', initial: '7.5%', perHit: '4.5%' },
+            { name: '攻撃力 (実数値)', initial: '79', perHit: '1,2,4回目:47 / 3,5回目:48' }, { name: '攻撃力 (%)', initial: '7.5%', perHit: '4.5%' },
+            { name: '防御力 (実数値)', initial: '46', perHit: '1,3回目:27 / 2,4,5回目:28' }, { name: '防御力 (%)', initial: '12%', perHit: '7.2%' },
+            { name: '会心率', initial: '6%', perHit: '3.6%' }, { name: '会心ダメージ', initial: '12%', perHit: '7.2%' },
+            { name: '異常マスタリー', initial: '23', perHit: '1回目:13 / 2-5回目:14' }, { name: '属性ダメージ', initial: '7.5%', perHit: '4.5%' },
+            { name: '貫通率', initial: '6%', perHit: '3.6%' }, { name: '異常掌握', initial: '7.5%', perHit: '4.5%' },
+            { name: 'エネルギー自動回復', initial: '15%', perHit: '9%' }, { name: '衝撃力', initial: '4.5%', perHit: '2.7%' }
+        ];
+        const subStatsGrowth = [
+            { name: 'HP (実数値)', initial: '112', perHit: '112' }, { name: 'HP (%)', initial: '3%', perHit: '3%' },
+            { name: '攻撃力 (実数値)', initial: '19', perHit: '19' }, { name: '攻撃力 (%)', initial: '3%', perHit: '3%' },
+            { name: '防御力 (実数値)', initial: '15', perHit: '15' }, { name: '防御力 (%)', initial: '4.8%', perHit: '4.8%' },
+            { name: '会心率', initial: '2.4%', perHit: '2.4%' }, { name: '会心ダメージ', initial: '4.8%', perHit: '4.8%' },
+            { name: '異常マスタリー', initial: '9', perHit: '9' }, { name: '貫通値', initial: '9', perHit: '9' }
+        ];
+    
+        /**
+         * Initializes the core database of the application.
+         * This function contains the complete dataset for the game.
+         */
+        function initializeData() {
+            allAgents = [
+                { id: 'ellen', name: 'エレン', rarity: 'S', attribute: '氷', role: '強攻', faction: 'ヴィクトリア家政',
+                  description: "卓越した機動力と高い持続ダメージを誇る、氷属性・強攻タイプの最高峰アタッカー。戦闘の流れは、高速移動形態「遊弋」状態に入ってリソース「筒」スタックを蓄積し、それを消費して強化された通常攻撃コンボを叩き込むことが中心。このアクションループを習熟することが彼女の性能を最大限に引き出す鍵となる。",
+                  priorityStats: { main: '4番: 会心ダメージ, 5番: 氷属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 80%+, 会心ダメージ 200%+, 攻撃力 4000+', target: '会心率 70%, 会心ダメージ 150%, 攻撃力 3500+' },
+                  wEngine: { motif: 'ディープシー・ビジター', alternatives: ['ブリムストーン', '強音デザイア'] },
+                  builds: [{ disc: { name: 'ウッドペッカー・エレクトロ x4 + 折枝の刀歌 x2', desc: '汎用会心ビルド' }, team: { composition: 'エレン + フォン・ライカン + (支援役)', strategy: 'トップクラスの撃破エージェントであるフォン・ライカンとの組み合わせは、ゲーム内で最も強力なシナジーの一つを形成する。ライカンで素早くブレイクし、彼の氷耐性ダウンとブレイク弱体倍率UPデバフを乗せたエレンの連携スキルと強化攻撃で最大火力を叩き込むのが基本戦術。' } },
+                           { disc: { name: '極地のヘヴィメタル x4 + ウッドペッカー・エレクトロ x2', desc: '氷特化ビルド' }, team: { composition: 'エレン + ライト + アストラ', strategy: 'ライトのブレイク時間延長と氷属性ダメージバフ、アストラの継続的な火力バフにより、エレンがさらに長時間フィールドに留まり、コンボを完走させやすくなる。安定性とダメージを両立した編成。' } }] },
+    
+                { id: 'lycaon', name: 'フォン・ライカン', rarity: 'S', attribute: '氷', role: '撃破', faction: 'ヴィクトリア家政',
+                  description: "氷属性・撃破タイプの決定版。強力なチャージ攻撃と、モーション全体が無敵となるチャージ特殊スキルで、安全かつ急速に敵のブレイクゲージを削り取る。ブレイク役だけでなく、ブレイク中の敵が受けるダメージを増加させ、氷属性耐性を低下させるデバッファーとしても極めて重要な役割を担う。",
+                  priorityStats: { main: '4番: 衝撃力, 5番: 氷属性ダメージ, 6番: 攻撃力%', sub: '衝撃力 > 会心率 > 会心ダメージ > 攻撃力%' },
+                  statGoals: { ideal: '衝撃力 90%+, 会心率 60%+, 会心ダメージ 120%+', target: '衝撃力 70%+, 会心率 50%+' },
+                  wEngine: { motif: '拘縛されし者', alternatives: ['燃獄ギア', 'シックスシューター'] },
+                  builds: [{ disc: { name: '大山を統べる者 x4 + ショックスター・ディスコ x2', desc: '火力サポートビルド' }, team: { composition: 'フォン・ライカン + エレン + 蒼角', strategy: 'エレンとのシナジーは最高。ライカンがブレイクとデバフを担当し、エレンが火力を出す。蒼角を加えることで集敵とさらなる氷属性サポートを行い、氷属性パーティの完成度を高める。' } },
+                           { disc: { name: 'ショックスター・ディスコ x4 + スイング・ジャズ x2', desc: 'ブレイク特化ビルド' }, team: { composition: 'フォン・ライカン + ヒューゴ + ライト', strategy: 'ライカンとライトのW撃破で素早くブレイクし、ヒューゴの超火力バースト「とどめの一撃」に繋げる編成。ライカンのブレイク弱体倍率UPがヒューゴのダメージをさらに引き上げる。' } }] },
+                
+                { id: 'grace', name: 'グレース', rarity: 'S', attribute: '電気', role: '異常', faction: '白祇重工',
+                  description: "電気属性・異常タイプのサブアタッカー兼サポーター。固有リソース「電力」を管理し、強化特殊スキルで広範囲に「感電」を付与する。通常攻撃コンボ中にスキルや回避を挟んでもコンボが途切れないため、流れるようなアクションループで継続的に「電力」を溜めて強化スキルを連発できる。控えにいても感電の追加ダメージで貢献可能。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: 電気属性ダメージ, 6番: 攻撃力%/異常掌握', sub: '異常マスタリー > 攻撃力% > 異常掌握 > エネルギー自動回復' },
+                  statGoals: { ideal: '異常マスタリー 400+, 攻撃力 3500+, 異常掌握 150+', target: '異常マスタリー 300+, 攻撃力 3000+' },
+                  wEngine: { motif: '複合コンパイラ', alternatives: ['電撃リップグロス', '密林の食いしん坊'] },
+                  builds: [{ disc: { name: 'ケイオス・ジャズ x4 + フリーダム・ブルース x2', desc: '汎用混沌ビルド' }, team: { composition: 'グレース + ジェーン + リナ', strategy: '物理異常のジェーンと組ませて「感電」→「強撃」の順で混沌を発生させる編成で絶大な効果を発揮する。グレースの感電ダメージ増加デバフとリナの貫通バフにより、チーム全体の火力が大きく底上げされる。' } },
+                           { disc: { name: '霹靂のヘヴィメタル x4 + フリーダム・ブルース x2', desc: '感電特化ビルド' }, team: { composition: 'グレース + アンドー + セス', strategy: 'アンドーが感電を維持し、霹靂4セット効果を発動させ続ける編成。グレースの感電付与能力とセスの異常サポートで安定性を高める。' } }] },
+    
+                { id: 'no11', name: '11号', rarity: 'S', attribute: '炎', role: '強攻', faction: 'オボルス小隊',
+                  description: "炎属性・強攻タイプのテクニカルな近接アタッカー。通常攻撃をジャストタイミングで入力することで「火力鎮圧」状態となり、攻撃が炎属性に変化し、威力とブレイク値が向上する。強化スキル等で得られる無条件「火力鎮圧」バフ中に一気にダメージを叩き込むのが基本戦術。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 炎属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力% > 攻撃力(実数)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 160%+, 攻撃力 4000+', target: '会心率 60%, 会心ダメージ 120%, 攻撃力 3500+' },
+                  wEngine: { motif: 'ブリムストーン', alternatives: ['キャノンローラー', '強音デザイア'] },
+                  builds: [{ disc: { name: '炎獄のヘヴィメタル x4 + ウッドペッカー・エレクトロ x2', desc: '最適ビルド' }, team: { composition: '11号 + バーニス + ライト', strategy: 'バーニスが控えから「熱傷」を付与することで、炎獄4セットの効果を安定して発動させることが可能。ライトの炎属性サポートでさらに火力を引き上げる。' } },
+                           { disc: { name: 'ウッドペッカー・エレクトロ x4 + 炎獄のヘヴィメタル x2', desc: '汎用ビルド' }, team: { composition: '11号 + クレタ + ベン', strategy: 'ベンのシールドで11号の操作難易度をカバーし、被弾を気にせず攻撃に集中できる。クレタのブレイクと連携し、ブレイク中のバーストダメージを狙う。' } }] },
+    
+                { id: 'zhuyuan', name: '朱鳶', rarity: 'S', attribute: 'エーテル', role: '強攻', faction: '特務捜査班',
+                  description: "エーテル属性・強攻タイプのアタッカー。固有リソース「強化散弾」を管理し、高威力の射撃で瞬間火力を出すことに特化。通常攻撃長押しで移行する「制圧モード」で弾を消費して高火力を出すため、リソース管理が戦術の鍵となる。",
+                  priorityStats: { main: '4番: 会心ダメージ, 5番: エーテル属性ダメージ/貫通率, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 200%+, 攻撃力 4500+', target: '会心率 60%, 会心ダメージ 150%, 攻撃力 3800+' },
+                  wEngine: { motif: 'サプレッサーVI型', alternatives: ['ブリムストーン', '強音デザイア'] },
+                  builds: [{ disc: { name: '混沌のヘヴィメタル x4 + ホルモン・パンク x2', desc: 'エーテル特化ビルド' }, team: { composition: '朱鳶 + ニコ + 青衣', strategy: 'Aランク支援キャラのニコと組むだけで追加能力が発動し、ニコの防御デバフとエーテル与ダメージバフで火力が大幅に向上する。青衣の高速ブレイクと組み合わせ、ブレイク中に最大火力を叩き込むのが理想的な流れ。' } }] },
+    
+                { id: 'nekomata', name: '猫又', rarity: 'S', attribute: '物理', role: '強攻', faction: '邪兎屋',
+                  description: "広範囲のなぎ払い攻撃と高い機動力を特徴とする強攻アタッカー。多数の敵を同時に相手取る集団戦を得意とし、回避から派生するカウンター攻撃でダメージバフを得ながら戦う。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 物理属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力% > 攻撃力(実数)' },
+                  statGoals: { ideal: '会心率 75%+, 会心ダメージ 180%+, 攻撃力 4000+', target: '会心率 60%, 会心ダメージ 120%, 攻撃力 3500+' },
+                  wEngine: { motif: '鋼の肉球', alternatives: ['ブリムストーン', 'キャノンローラー'] },
+                  builds: [{ disc: { name: 'ウッドペッカー・エレクトロ x4 + 獣牙のヘヴィメタル x2', desc: '汎用ビルド' }, team: { composition: '猫又 + シーザー + (支援/撃破役)', strategy: '表での戦闘時間が長い猫又にとって、シーザーが提供する高耐久シールドによる中断耐性は非常に相性が良い。被弾を気にせず攻撃を継続でき、安定したダメージ貢献が可能になる。' } }] },
+    
+                { id: 'creta', name: 'クレタ', rarity: 'S', attribute: '炎', role: '撃破', faction: '白祇重工',
+                  description: "炎属性・撃破タイプのキャラクター。広範囲の爆発攻撃を得意とし、特にブレイク値と効果範囲に優れた特殊スキルが特徴。強化スキルや回避反撃のブレイク倍率が非常に高く、モーション中は無敵になるため攻防一体の立ち回りが可能。",
+                  priorityStats: { main: '4番: 衝撃力/会心率, 5番: 炎属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 衝撃力 > 攻撃力%' },
+                  statGoals: { ideal: '会心率 50%+, 衝撃力 80%+, エネルギー自動回復 150%+', target: '会心率 50%, 衝撃力 60%, エネルギー自動回復 130%+' },
+                  wEngine: { motif: '燃獄ギア', alternatives: ['シックスシューター', 'まな板の鯉'] },
+                  builds: [{ disc: { name: '大山を統べる者 x4 + ショックスター・ディスコ x2', desc: '火力サポートビルド' }, team: { composition: 'クレタ + イヴリン + (支援役)', strategy: '追加能力により、強化スキルを当てた敵に対する味方の連携スキルダメージを大幅に増加させる。クレタでブレイクし、連携スキルが強力なイヴリンで大ダメージを与えるのが基本的な戦術となる。' } }] },
+    
+                { id: 'rina', name: 'リナ', rarity: 'S', attribute: '電気', role: '支援', faction: 'ヴィクトリア家政',
+                  description: "自身の貫通率を参照してチーム全体に強力な貫通率バフを付与する、ユニークな支援エージェント。",
+                  priorityStats: { main: '4番: 貫通率, 5番: エネルギー自動回復, 6番: 攻撃力%', sub: '貫通率 > エネルギー自動回復 > 攻撃力% > 攻撃力(実数)' },
+                  statGoals: { ideal: '貫通率 100%+, エネルギー自動回復 180%+', target: '貫通率 80%+, エネルギー自動回復 150%+' },
+                  wEngine: { motif: '啜り泣くゆりかご', alternatives: ['歳月の薄片', '喧嘩腰のボンバルダム'] },
+                  builds: [{ disc: { name: 'パファー・エレクトロ x2 + スイング・ジャズ x4', desc: '最適ビルド' }, team: { composition: 'リナ + 悠真 + 青衣', strategy: '電気ハイパーキャリー編成。青衣のブレイク弱体とリナの貫通率バフを乗せた悠真の攻撃は絶大な威力を誇る。リナのバフは状態異常ダメージにも有効なため、混沌編成でも活躍できる。' } }] },
+                
+                { id: 'hoshimi', name: '星見 雅', rarity: 'S', attribute: '氷', role: '異常', faction: '対ホロウ六課',
+                  description: "独自の氷属性状態異常「霜烈」と、それによって発生する追加ダメージ「霜灼・破」を主軸に戦う。戦闘の鍵は「落霜」スタックを溜めて放つ強化通常攻撃で、最大6スタック消費時の威力は絶大。コアパッシブにより自身の会心率を状態異常蓄積効率に変換するため、会心率80%を目指すビルドが最優先となる。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 氷属性ダメージ, 6番: 攻撃力', sub: '会心率 > 会心ダメージ > 攻撃力(%) > 異常マスタリー' },
+                  statGoals: { ideal: '会心率 80%+, 会心ダメージ 180%+, 攻撃力 4000+', target: '会心率 70%, 会心ダメージ 140%, 攻撃力 3500+' },
+                  wEngine: { motif: 'あられ落つ星殿', alternatives: ['複合コンパイラ', '電撃リップグロス'] },
+                  builds: [{ disc: { name: '折枝の刀歌 x4 + ウッドペッカー・エレクトロ x2', desc: '汎用ビルド' }, team: { composition: '星見雅 + 月城柳 + アストラ', strategy: '最高のパートナーである月城柳とのW異常編成。雅が付与した「霜烈」に対して柳が「極性混沌」を発生させることで、凄まじいダメージを生み出すことができる。' } }] },
+    
+                { id: 'qingyi', name: '青衣', rarity: 'S', attribute: '電気', role: '撃破', faction: '特務捜査班',
+                  description: "圧倒的なブレイク速度と広範囲攻撃を両立した撃破役。通常攻撃3段目を連打して「閃絡」ゲージを溜め、長押しで強力な連続攻撃『酔花月雲転』に派生。このフィニッシュで敵に極めて高い倍率の「ブレイク弱体倍率UP」デバフを付与できる。編成を選ばない汎用性の高さが魅力。",
+                  priorityStats: { main: '4番: 衝撃力, 5番: 電気属性ダメージ, 6番: 会心率/会心ダメージ', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 50%+, 会心ダメージ 120%+, 衝撃力 80%+', target: '会心率 50%, 会心ダメージ 100%, 衝撃力 60%+' },
+                  wEngine: { motif: '玉壺青氷', alternatives: ['拘縛されし者', 'デマラ式電池Ⅱ型'] },
+                  builds: [{ disc: { name: '大山を統べる者 x4 + ショックスター・ディスコ x2', desc: '火力サポートビルド' }, team: { composition: '青衣 + (任意の強攻役) + (任意の支援役)', strategy: 'その汎用性の高さから、あらゆる強攻アタッカーと組み合わせることが可能。青衣で素早くブレイクし、強力な「征服」デバフを付与した後にアタッカーの最大火力を叩き込むのが基本戦術。' } }] },
+                
+                { id: 'jane', name: 'ジェーン・ドゥ', rarity: 'S', attribute: '物理', role: '異常', faction: '特務捜査班',
+                  description: "物理属性・異常タイプのメインアタッカー。優秀な回避性能と広範囲攻撃を両立し、安定して火力を出すことが可能。固有状態「熱狂」に入ることで性能が大幅に強化され、手軽な操作で大ダメージの「強撃」を連発できる。「熱狂フロウ」ゲージを溜めて「熱狂」状態を維持することが戦闘の鍵となる。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: 物理属性ダメージ/貫通率, 6番: 攻撃力/異常掌握', sub: '異常マスタリー > 攻撃力(%)' },
+                  statGoals: { ideal: '異常マスタリー 375+, 攻撃力 4000+', target: '異常マスタリー 375+, 攻撃力 3000+' },
+                  wEngine: { motif: '磨き抜かれた切っ先', alternatives: ['複合コンパイラ', '電撃リップグロス'] },
+                  builds: [{ disc: { name: '獣牙のヘヴィメタル x4 + フリーダム・ブルース x2', desc: '汎用強撃ビルド' }, team: { composition: 'ジェーン + セス + (支援役)', strategy: '同陣営のAランクキャラ「セス」とは抜群の相性を誇る。セスが提供するシールドと強力な異常マスタリーバフによって、ジェーンの生存能力と火力が大幅に向上する。' } }] },
+    
+                { id: 'yuma', name: '浅羽 悠真', rarity: 'S', attribute: '電気', role: '強攻', faction: '対ホロウ六課',
+                  description: "電気属性・強攻タイプのアタッカー。弓による遠距離攻撃と双剣による近接攻撃を使い分ける。弓で敵に「終電」効果を付与し、スタックを溜めてから強化ダッシュ攻撃で連続斬りを放つのが基本。自己バフで会心率・会心ダメージを大幅に上昇させられるため、安定した高火力を出しやすい。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 電気属性ダメージ, 6番: 攻撃力', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 200%+, 攻撃力 4200+', target: '会心率 60%, 会心ダメージ 160%, 攻撃力 3600+' },
+                  wEngine: { motif: '残心の青籠', alternatives: ['強音デザイア', 'キャノンローラー'] },
+                  builds: [{ disc: { name: 'シャドウハーモニー x4 + 折枝の刀歌 x2', desc: '汎用アタッカービルド' }, team: { composition: '悠真 + 青衣 + リナ', strategy: '自己完結した性能を持つが、ブレイクや状態異常の敵に対して与ダメージがアップするため、撃破や異常タイプのキャラクターとの相性も良い。青衣のブレイクとリナの貫通バフを乗せた連続斬りはゲーム中でも最高クラスの瞬間火力を誇る。' } }] },
+                
+                { id: 'caesar', name: 'キング・シーザー', rarity: 'S', attribute: '物理', role: '防護', faction: 'カリュドーンの子',
+                  description: "支援、撃破、防護の3役をこなす万能サポーター。特殊スキルや終結スキルでチーム全体に付与する「栄光の盾」が核心で、非常に高い耐久値と強力な攻撃力バフ（最大+1000）を同時に提供する。ジャストガードやパリィ支援から即座にシールドとデバフを付与できるため、極めて効率的な立ち回りが可能。",
+                  priorityStats: { main: '4番: 攻撃力, 5番: HP, 6番: エネルギー自動回復', sub: '攻撃力(%) > HP(%)' },
+                  statGoals: { ideal: '攻撃力 3500+, HP 15000+', target: '攻撃力 3000+, HP 12000+' },
+                  wEngine: { motif: '猛進するキバ', alternatives: ['ホットスプリング', '正規版変身装置'] },
+                  builds: [{ disc: { name: 'プロト・パンク x4 + ホルモン・パンク x2', desc: '汎用サポートビルド' }, team: { composition: 'シーザー + (任意のアタッカー) + (任意のサポーター)', strategy: 'その万能性からあらゆるアタッカーと組み合わせることが可能。特に表での戦闘時間が長い猫又やジェーンのようなキャラクターとは、中断耐性を付与するシールドの恩恵が大きく、非常に相性が良い。' } }] },
+                
+                { id: 'burnice', name: 'バーニス', rarity: 'S', attribute: '炎', role: '異常', faction: 'カリュドーンの子',
+                  description: "広範囲の敵に大量の炎属性異常を蓄積させることを得意とするサブアタッカー。主力技は強化特殊スキルの火炎放射で、一瞬で敵を「熱傷」状態にできる。敵を「炎上」させれば控えからでも継続ダメージで貢献でき、混沌パーティの起点として非常に優秀。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: 炎属性ダメージ, 6番: 異常掌握/攻撃力', sub: '異常マスタリー > 攻撃力(%)' },
+                  statGoals: { ideal: '異常マスタリー 400+, 攻撃力 3500+', target: '異常マスタリー 300+, 攻撃力 3000+' },
+                  wEngine: { motif: 'バーニング・シェイカー', alternatives: ['複合コンパイラ', '電撃リップグロス'] },
+                  builds: [{ disc: { name: 'ケイオス・ジャズ x4 + フリーダム・ブルース x2', desc: '汎用ビルド' }, team: { composition: 'バーニス + 11号 + ライト', strategy: '11号のように「熱傷」状態の敵に対して性能が向上するキャラクターの能力を安定して引き出すことができる。また、パイパーのような物理異常キャラクターと組むことで高頻度の混沌を狙える。' } }] },
+    
+                { id: 'liu', name: '月城 柳', rarity: 'S', attribute: '電気', role: '異常', faction: '対ホロウ六課',
+                  description: "「上弦」と「下弦」の2つの構えを切り替えながら戦い、自身で「極性混沌」という特殊な混沌を発生させることができる。強化特殊スキル等が状態異常の敵に命中した際に単独で混沌を発生させられるのが最大の特徴。メイン・サブどちらもこなせる汎用性の高いアタッカー。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: 電気属性ダメージ/貫通率, 6番: 攻撃力', sub: '異常マスタリー > 攻撃力(%)' },
+                  statGoals: { ideal: '異常マスタリー 375+, 攻撃力 3800+', target: '異常マスタリー 300+, 攻撃力 3200+' },
+                  wEngine: { motif: '刻流の賢者', alternatives: ['複合コンパイラ', '電撃リップグロス'] },
+                  builds: [{ disc: { name: 'ケイオス・ジャズ x4 + スイング・ジャズ x2', desc: '感電火力重視ビルド' }, team: { composition: '月城柳 + 星見雅 + アストラ', strategy: '星見雅とは最高のパートナー。雅が付与した「霜烈」に対して柳が「極性混沌」を発生させることで凄まじいダメージを生み出す。アストラのバフでさらに火力を高める編成。' } }] },
+    
+                { id: 'light', name: 'ライト', rarity: 'S', attribute: '炎', role: '撃破', faction: 'カリュドーンの子',
+                  description: "支援キャラクター並みの強力なサポート能力を持つ撃破役。特に炎と氷属性のアタッカーの火力を大幅に引き上げる。敵のブレイク時間を延長するというユニークな能力も持ち、攻撃によって敵の炎・氷耐性ダウン、味方への炎・氷与ダメージバフ、ブレイク時間延長デバフ「壊滅」を付与する。",
+                  priorityStats: { main: '4番: 衝撃力, 5番: 会心率/会心ダメージ, 6番: 炎属性ダメージ', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 60%+, 会心ダメージ 150%+, 衝撃力 70%+', target: '会心率 50%, 会心ダメージ 120%, 衝撃力 50%+' },
+                  wEngine: { motif: '炎心の桂冠', alternatives: ['玉壺青氷', '燃獄ギア'] },
+                  builds: [{ disc: { name: 'ショックスター・ディスコ x4 + スイング・ジャズ x2', desc: '汎用ブレイクビルド' }, team: { composition: 'ライト + ヒューゴ + フォン・ライカン', strategy: 'ヒューゴのようなブレイク中のダメージに特化したアタッカーとは、ブレイク時間延長と属性バフの両面で最高のシナジーを発揮する。ライカンとのW撃破で素早くブレイクし、ヒューゴで仕留める。' } }] },
+                
+                { id: 'astra', name: 'アストラ', rarity: 'S', attribute: 'エーテル', role: '支援', faction: 'スターズ・オブ・リラ',
+                  description: "控えから継続的にチーム全体へ火力バフを提供し、高頻度のクイック支援で戦闘のテンポを向上させる万能サポーター。特殊スキルで「アイドリック・カデンツァ」状態に入ると、チーム全体にバフを与え、自身は控えにいてもフィールドに残り続ける。終結スキルによる全体回復も可能。",
+                  priorityStats: { main: '4番: 攻撃力, 5番: エネルギー自動回復, 6番: 攻撃力', sub: '攻撃力(%) > 攻撃力(実数)' },
+                  statGoals: { ideal: '攻撃力 3430+, エネルギー自動回復 150%+', target: '攻撃力 3000+, エネルギー自動回復 130%+' },
+                  wEngine: { motif: '優美のヴァニティ', alternatives: ['ザ・ボールト', '喧嘩腰のボンバルダム'] },
+                  builds: [{ disc: { name: '静寂のアストラ x4 + スイング・ジャズ x2', desc: '汎用サポートビルド' }, team: { composition: 'アストラ + 儀玄 + トリガー', strategy: 'その汎用性の高さから、儀玄やイヴリンといった強力なアタッカーの最適サポーターの一人。クイック支援で交代した際に、自身の開幕攻撃力を参照して出場メンバーの攻撃力を大幅に上昇させる。' } }] },
+    
+                { id: 'evelyn', name: 'イヴリン', rarity: 'S', attribute: '炎', role: '強攻', faction: 'スターズ・オブ・リラ',
+                  description: "全キャラ最強クラスの連携スキルを持ち、ブレイク状態に依存せずとも自力で連携スキルを発動できるのが最大の特徴。攻撃によって「燎索ポイント」を溜め、3つ溜まると即座に敵を拘束し、自身の強力な連携スキルを単独で発動できる。通常時もブレイク時も安定した高火力を出せる万能アタッカー。",
+                  priorityStats: { main: '4番: 会心ダメージ/会心率, 5番: 攻撃力/炎属性ダメージ, 6番: 攻撃力', sub: '会心ダメージ > 会心率 > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 80%+, 会心ダメージ 180%+, 攻撃力 4000+', target: '会心率 60%, 会心ダメージ 140%, 攻撃力 3500+' },
+                  wEngine: { motif: '心弦のノクターン', alternatives: ['強音デザイア', 'ブリムストーン'] },
+                  builds: [{ disc: { name: 'ウッドペッカー・エレクトロ x4 + 折枝の刀歌 x2', desc: '汎用会心ビルド' }, team: { composition: 'イヴリン + アストラ + (撃破役)', strategy: '追加能力発動のため、会心率80%の達成が最重要目標。同陣営のアストラとは非常に相性が良く、アストラの終結スキルによる連携スキル化サポートでイヴリンの火力をさらに高めることができる。' } }] },
+                
+                { id: 'anby0', name: '0号アンビー', rarity: 'S', attribute: '電気', role: '強攻', faction: 'シルバー小隊',
+                  description: "「追加攻撃」を主軸に戦う高速アタッカー。攻撃で敵に「銀星」の印を付与し、チャージ段階に応じて「白雷」スタックを獲得。特殊スキルでこのスタックを消費し、高火力の追加攻撃を連続で発動する。無敵時間の多いモーションと豊富な手数で高い継続戦闘能力を誇る。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 電気属性ダメージ/貫通率, 6番: 攻撃力', sub: '会心ダメージ > 会心率 > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 200%+, 攻撃力 4000+', target: '会心率 60%, 会心ダメージ 160%, 攻撃力 3500+' },
+                  wEngine: { motif: '純然たる犠牲', alternatives: ['心弦のノクターン', 'ブリムストーン'] },
+                  builds: [{ disc: { name: 'シャドウハーモニー x4 + ウッドペッカー・エレクトロ x2', desc: '汎用会心ビルド' }, team: { composition: '0号アンビー + トリガー + アストラ', strategy: '自身の会心ダメージに応じてチーム全体の追加攻撃の会心ダメージをアップさせるため、同じく追加攻撃を主体とするトリガーとは非常に高いシナジーを発揮する。互いの能力を最大限に引き出し合うことができる。' } }] },
+    
+                { id: 'trigger', name: 'トリガー', rarity: 'S', attribute: '電気', role: '撃破', faction: 'オボルス小隊',
+                  description: "控えから発動する強力な追加攻撃が特徴のサブアタッカー。固有リソース「絶意」を溜め、出場中の味方がスキルを使用した際に自動で追加攻撃を行う。最大の強みは、敵の「ブレイク弱体倍率」をブレイク状態でなくとも上昇させるという唯一無二のデバフ能力。",
+                  priorityStats: { main: '4番: 会心率, 5番: 電気属性ダメージ/攻撃力, 6番: 攻撃力/衝撃力', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 140%+, 攻撃力 3500+', target: '会心率 60%, 会心ダメージ 120%, 攻撃力 3000+' },
+                  wEngine: { motif: '奪魂の瞑目', alternatives: ['拘縛されし者', '鋼の肉球'] },
+                  builds: [{ disc: { name: '大山を統べる者 x4 + ウッドペッカー・エレクトロ x2', desc: '火力サポートビルド' }, team: { composition: 'トリガー + 0号アンビー + アストラ', strategy: '追加攻撃を主体とする0号アンビーとは特に相性が良く、互いの能力を最大限に引き出し合う。トリガーのデバフはあらゆるアタッカーの火力を底上げするため、非常に汎用性が高い。' } }] },
+    
+                { id: 'vivian', name: 'ビビアン', rarity: 'S', attribute: 'エーテル', role: '異常', faction: 'モッキンバード',
+                  description: "控えからの状態異常蓄積に優れたサブアタッカー。出場中に「羽の浮遊」スタックを溜め、「羽の守護」に変換することで、控えからの追撃リソースとする。味方の攻撃に合わせて自動でエーテル属性の追撃を行い、敵の状態異常に応じて追加の異常ダメージ「狂咲」を発生させるため、あらゆる異常パーティで活躍できる。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: エーテル属性ダメージ, 6番: 異常掌握/攻撃力', sub: '異常マスタリー > 攻撃力(%)' },
+                  statGoals: { ideal: '異常マスタリー 400+, 攻撃力 3500+', target: '異常マスタリー 300+, 攻撃力 3000+' },
+                  wEngine: { motif: '鳥は夢へと羽ばたいて', alternatives: ['複合コンパイラ', '電撃リップグロス'] },
+                  builds: [{ disc: { name: '「パエトーン」の歌 x4 + ケイオス・ジャズ x2', desc: '汎用混沌ビルド' }, team: { composition: 'ビビアン + 柚葉 + (異常アタッカー)', strategy: 'チーム全体の侵蝕および混沌ダメージを増加させるため、W異常編成における火力を大きく底上げする。特に異常サポートに特化した柚葉と組むことで、その性能を最大限に発揮できる。' } }] },
+    
+                { id: 'hugo', name: 'ヒューゴ', rarity: 'S', attribute: '氷', role: '強攻', faction: 'モッキンバード',
+                  description: "敵がブレイク状態の時にのみ発動できる「累算」効果によって、超高火力のバーストダメージを叩き出すことに特化したロマン砲アタッカー。強化特殊スキル等がブレイク状態の敵に命中すると、残りブレイク時間に応じてダメージ倍率が最大+3400%まで上昇する。",
+                  priorityStats: { main: '4番: 会心率, 5番: 会心ダメージ, 6番: 氷属性ダメージ', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 88%+, 会心ダメージ 180%+, 攻撃力 3800+', target: '会心率 88%, 会心ダメージ 140%, 攻撃力 3200+' },
+                  wEngine: { motif: '千面の落日', alternatives: ['ディープシー・ビジター', '強音デザイア'] },
+                  builds: [{ disc: { name: 'ホルモン・パンク x4 + ウッドペッカー・エレクトロ x2', desc: 'ブレイク瞬間火力特化ビルド' }, team: { composition: 'ヒューゴ + ライト + フォン・ライカン', strategy: 'ブレイク時間を延長できるライトとは、互いの能力を最大限に活かし合う最高のパートナー。ライトとライカンのW撃破で素早くブレイクし、ブレイク時間が尽きる直前にヒューゴでとどめを刺すのが理想。' } }] },
+    
+                { id: 'yixuan', name: '儀玄', rarity: 'S', attribute: '玄墨', role: '命破', faction: '雲嶽山',
+                  description: "新特性「命破」を持つアタッカー。独自のステータス「透徹力」（最大HPと攻撃力を参照）によって敵の防御力を完全に無視するダメージを与える。HPを上げることで耐久力と火力を同時に強化できる自己完結型のキャラクター。アドレナリンを消費して溜まる「術法値」で第2の終結スキルを放つことができ、高威力のスキルを連発可能。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: エーテル属性ダメージ, 6番: HP%', sub: '会心率 > 会心ダメージ > HP(%) > 攻撃力% > HP(実数)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 160%+, HP 20000+', target: '会心率 60%, 会心ダメージ 120%, HP 16000+' },
+                  wEngine: { motif: '青溟の鳥籠', alternatives: ['エレクトロウォーク', '鋼の肉球'] },
+                  builds: [{ disc: { name: '雲嶽は我に似たり x4 + 折枝の刀歌 x2', desc: '汎用会心ビルド' }, team: { composition: '儀玄 + 橘福福 + アストラ', strategy: '橘福福が持つデシベル値サポート能力によって儀玄の終結スキル回転率を高められるため、非常に相性が良い。アストラの継続的なバフも、長時間戦う儀玄と非常にマッチする。' } }] },
+                
+                { id: 'jufufu', name: '橘福福', rarity: 'S', attribute: '炎', role: '撃破', faction: '雲嶽山',
+                  description: "控えにいる間もペットの「虎威」が自動で攻撃し、リソースが溜まり次第、全自動で連携スキルを発動してチーム全体に強力なバフを付与する。操作が非常に快適なブレイカー兼サポーター。アタッカーの終結スキルの回転率を上げるユニークな能力も持つ。",
+                  priorityStats: { main: '4番: 会心率, 5番: エネルギー自動回復, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 50%+, 攻撃力 3400+, エネルギー自動回復 150%+', target: '会心率 50%, 攻撃力 3000+, エネルギー自動回復 130%+' },
+                  wEngine: { motif: '招福の虎炉', alternatives: ['燃獄ギア'] },
+                  builds: [{ disc: { name: '大山を統べる者 x4 + 静寂のアストラ x2', desc: '汎用ブレイクビルド' }, team: { composition: '橘福福 + 儀玄 + アストラ', strategy: '儀玄のような強力な終結スキルを持つアタッカーの回転率を大幅に向上させることができる。福福のバフは自身の開幕攻撃力に依存するため、攻撃力を高めるビルドが重要。' } }] },
+                
+                { id: 'yuzuha', name: '浮波 柚葉', rarity: 'S', attribute: '物理', role: '支援', faction: '怪啖屋',
+                  description: "異常編成のサポートに特化した支援エージェント。スキルで敵にデバフ、味方に攻撃力・与ダメ・異常蓄積効率・混沌ダメUPなど網羅的なバフを付与する。控えにいる間も独自リソースを消費して自動で追加攻撃を行い、この攻撃は操作キャラクターと同じ属性に変化するため、あらゆる異常アタッカーの蓄積をサポートできる。",
+                  priorityStats: { main: '4番: 攻撃力%, 5番: エネルギー自動回復, 6番: 異常掌握', sub: '攻撃力(%) > 異常掌握 > エネルギー自動回復 > 異常マスタリー' },
+                  statGoals: { ideal: '攻撃力 3000+, 異常掌握 200+', target: '攻撃力 2500+, 異常掌握 150+' },
+                  wEngine: { motif: '狸の七変化', alternatives: ['啜り泣くゆりかご', '喧嘩腰のボンバルダム'] },
+                  builds: [{ disc: { name: 'スイング・ジャズ x4 + 「パエトーン」の歌 x2', desc: '汎用サポートビルド' }, team: { composition: '柚葉 + アリス + (異常アタッカー)', strategy: '汎用火力サポーターとしても優秀だが、特に混沌パーティで真価を発揮する。アリスのような強撃と混沌に特化したアタッカーとは最高の相性を見せる。' } }] },
+                
+                { id: 'alice', name: 'アリス', rarity: 'S', attribute: '物理', role: '異常', faction: '怪啖屋',
+                  description: "物理属性・異常タイプのメインアタッカー。独自のゲージ「剣儀」を管理し、特殊な状態異常「極性強撃」を駆使して戦う。ゲージを300消費して放つ3段階チャージ攻撃は、敵の状態異常蓄積に関係なく「極性強撃」を発生させ、単独で混沌を引き起こすことが可能。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: 物理属性ダメージ/貫通率, 6番: 攻撃力/異常掌握', sub: '異常マスタリー > 攻撃力(%)' },
+                  statGoals: { ideal: '異常マスタリー 400+, 攻撃力 3800+', target: '異常マスタリー 300+, 攻撃力 3200+' },
+                  wEngine: { motif: '十面百錬の星', alternatives: ['磨き抜かれた切っ先', '複合コンパイラ'] },
+                  builds: [{ disc: { name: '獣牙のヘヴィメタル x4 + フリーダム・ブルース x2', desc: '汎用強撃ビルド' }, team: { composition: 'アリス + 柚葉 + ビビアン', strategy: '柚葉とは、彼女の物理蓄積サポートと混沌ダメージバフによって互いの能力を最大限に引き出し合う、最高のパートナー関係にある。ビビアンの控えからの侵蝕付与と組み合わせ、高頻度の混沌を発生させる。' } }] },
+                
+                // A-Rank Agents
+                { id: 'nico', name: 'ニコ', rarity: 'A', attribute: 'エーテル', role: '支援', faction: '邪兎屋',
+                  description: "敵を集める集敵能力と、強力な防御力デバフを扱う万能サポーター。特殊スキルで設置する引力力場は交代後もフィールドに残り、敵を拘束し続ける。サポート能力が自身のステータスに依存しないため、育成コストが低く即戦力として投入できる点が大きな魅力。",
+                  priorityStats: { main: '4番: 攻撃力%, 5番: エネルギー自動回復, 6番: 攻撃力%', sub: 'エネルギー自動回復 > 攻撃力(%)' },
+                  statGoals: { ideal: 'エネルギー自動回復 160%+, 攻撃力 3000+', target: 'エネルギー自動回復 140%+' },
+                  wEngine: { motif: 'ザ・ボールト', alternatives: ['喧嘩腰のボンバルダム', '歳月の薄片'] },
+                  builds: [{ disc: { name: 'スイング・ジャズ x4 + 混沌のヘヴィメタル x2', desc: 'サポート特化ビルド' }, team: { composition: 'ニコ + 朱鳶 + 青衣', strategy: 'エーテル属性アタッカーである朱鳶にとって最高のサポーターの一人。ニコの防御デバフとエーテル与ダメージバフは朱鳶の火力を大幅に引き上げる。' } }] },
+    
+                { id: 'anby', name: 'アンビー', rarity: 'A', attribute: '電気', role: '撃破', faction: '邪兎屋',
+                  description: "電気を纏うブレードによる素早い斬撃と、敵を打ち上げるコンボが特徴の近接アタッカー。シンプルな操作性で安定したダメージを出すことができる。",
+                  priorityStats: { main: '4番: 衝撃力, 5番: 電気属性ダメージ, 6番: 攻撃力%', sub: '衝撃力 > 会心率 > 会心ダメージ > 攻撃力%' },
+                  statGoals: { ideal: '衝撃力 80%+, 会心率 50%+', target: '衝撃力 60%+' },
+                  wEngine: { motif: 'デマラ式電池Ⅱ型', alternatives: ['まな板の鯉'] },
+                  builds: [{ disc: { name: 'ショックスター・ディスコ x4 + スイング・ジャズ x2', desc: '汎用撃破ビルド' }, team: { composition: 'アンビー + (アタッカー) + ニコ', strategy: '同じ邪兎屋のニコやビリーと組むことで、手軽に編成シナジーを得ることができる。ブレイク役として活躍する。' } }] },
+    
+                { id: 'billy', name: 'ビリー', rarity: 'A', attribute: '物理', role: '強攻', faction: '邪兎屋',
+                  description: "2丁のリボルバーを駆使する遠距離アタッカー。安全な距離から攻撃でき、特にブレイク後の「しゃがみ撃ち」による瞬間的なDPSは非常に高い。ただし、最大火力を出すには近距離を維持する必要がある。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 物理属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力%' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 140%+', target: '会心率 60%, 会心ダメージ 120%+' },
+                  wEngine: { motif: 'なんちゃってスターライトエンジン', alternatives: ['鋼の肉球', 'ブリムストーン'] },
+                  builds: [{ disc: { name: 'ウッドペッカー・エレクトロ x4 + 獣牙のヘヴィメタル x2', desc: '物理会心ビルド' }, team: { composition: 'ビリー + アンビー + ニコ', strategy: '連携スキルを発動するたびに次の終結スキルの与ダメージがアップする。ブレイクを2回起こしてから終結スキルを放つことで、凄まじいバーストダメージを狙える。' } }] },
+    
+                { id: 'ando', name: 'アンドー', rarity: 'A', attribute: '電気', role: '撃破', faction: '白祇重工',
+                  description: "巨大なコアドリルを武器に、多段ヒットする攻撃で敵のブレイクゲージを削り取る。格闘攻撃と杭打ちを組み合わせた豪快な戦闘スタイルが特徴。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 電気属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力%' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 150%+', target: '会心率 60%, 会心ダメージ 120%+' },
+                  wEngine: { motif: 'ドリルリグ-レッドシャフト', alternatives: ['キャノンローラー', 'スターライトエンジン'] },
+                  builds: [{ disc: { name: '霹靂のヘヴィメタル x4 + ウッドペッカー・エレクトロ x2', desc: '電気会心ビルド' }, team: { composition: 'アンドー + クレタ + ベン', strategy: '同じ白祇重工のクレタやベンと組むことで、陣営シナジーを活かした戦い方が可能。ブレイク状態の敵に対する電気属性ダメージが増加する。' } }] },
+    
+                { id: 'ben', name: 'ベン', rarity: 'A', attribute: '炎', role: '防護', faction: '白祇重工',
+                  description: "コンクリート柱を武器に戦うタンク役。ガードからのカウンター攻撃を得意とし、味方を守りつつダメージにも貢献する。防御行動を攻撃の起点に転換できる。",
+                  priorityStats: { main: '4番: 防御力%, 5番: エネルギー自動回復, 6番: 防御力%', sub: '防御力% > エネルギー自動回復' },
+                  statGoals: { ideal: '防御力 4000+, エネルギー自動回復 150%+', target: '防御力 3000+, エネルギー自動回復 130%+' },
+                  wEngine: { motif: 'ビガー・シリンダー', alternatives: ['ラビットチャージャー', '恒等式本格'] },
+                  builds: [{ disc: { name: 'プロト・パンク x4 + ソウル・ロック x2', desc: '汎用シールドビルド' }, team: { composition: 'ベン + クレタ + (アタッカー)', strategy: 'クレタと同時に編成すると、クレタの特殊スキルが「協力攻撃」に変化するという特殊なシナジーを持つ。シールド状態の味方の攻撃力をアップさせる。' } }] },
+    
+                { id: 'sokaku', name: '蒼角', rarity: 'A', attribute: '氷', role: '支援', faction: '対ホロウ六課',
+                  description: "味方への攻撃力バフと氷属性ダメージバフ、さらに敵を集める集敵能力を一つのアクションでこなす強力なサポーター。特殊スキル（旗挙げ）で敵を引き寄せつつバフを付与し、アタッカーに繋ぐのが基本の立ち回り。凸を進めればアタッカーとしても活躍できる。",
+                  priorityStats: { main: '4番: 攻撃力%, 5番: エネルギー自動回復, 6番: 攻撃力%', sub: '攻撃力(%) > エネルギー自動回復' },
+                  statGoals: { ideal: '攻撃力 3500+, エネルギー自動回復 160%+', target: '攻撃力 3000+, エネルギー自動回復 140%+' },
+                  wEngine: { motif: '恥じらう悪面', alternatives: ['喧嘩腰のボンバルダム', 'ゲームボール'] },
+                  builds: [{ disc: { name: 'スイング・ジャズ x4 + ホルモン・パンク x2', desc: 'サポート特化ビルド' }, team: { composition: '蒼角 + エレン + フォン・ライカン', strategy: '氷属性に特化したサポート能力を持つため、エレンやライカンといった氷属性キャラクターとの相性は抜群で、強力な氷属性パーティを形成する。' } }] },
+    
+                { id: 'korin', name: 'カリン', rarity: 'A', attribute: '物理', role: '強攻', faction: 'ヴィクトリア家政',
+                  description: "チェーンソーを武器に、持続的にダメージを与える多段攻撃を得意とする。スキル中は中断耐性が高く、敵の攻撃を受けながらゴリ押しでダメージを出すスタイルが可能。ブレイク時に一気に火力を出す運用が向いている。",
+                  priorityStats: { main: '4番: 会心ダメージ, 5番: 物理属性ダメージ, 6番: 攻撃力%', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 70%+, 会心ダメージ 180%+', target: '会心率 60%, 会心ダメージ 140%+' },
+                  wEngine: { motif: 'ハウスキーパー', alternatives: ['鋼の肉球'] },
+                  builds: [{ disc: { name: '獣牙のヘヴィメタル x4 + ウッドペッカー・エレクトロ x2', desc: '物理会心ビルド' }, team: { composition: 'カリン + フォン・ライカン + リナ', strategy: '控えでの待機時間が長く、ブレイク時に一気に火力を出す運用が向いているため、ライカンのような強力な撃破キャラとの相性が良い。' } }] },
+    
+                { id: 'lucy', name: 'ルーシー', rarity: 'A', attribute: '炎', role: '支援', faction: 'カリュドーンの子',
+                  description: "チーム全体に強力な攻撃力バフを長時間提供できる万能サポーター。スキルで召喚するイノシシは、ルーシーが控えに回った後もフィールドに残り、自動で攻撃を続けてくれるサブアタッカーとしても機能する。",
+                  priorityStats: { main: '4番: 攻撃力%, 5番: エネルギー自動回復, 6番: 攻撃力%', sub: '攻撃力(%) > エネルギー自動回復' },
+                  statGoals: { ideal: '攻撃力 3200+, エネルギー自動回復 160%+', target: '攻撃力 2800+, エネルギー自動回復 140%+' },
+                  wEngine: { motif: '喧嘩腰のボンバルダム', alternatives: ['啜り泣くゆりかご', '恥じらう悪面'] },
+                  builds: [{ disc: { name: 'スイング・ジャズ x4 + ホルモン・パンク x2', desc: '汎用サポートビルド' }, team: { composition: 'ルーシー + 11号 + (撃破役)', strategy: '彼女の攻撃力バフは汎用性が高く、あらゆるアタッカーと組み合わせることが可能。特に11号のように自己の与ダメージバフが豊富なキャラクターは、攻撃力バフの恩恵が非常に大きいため、相性が良い。' } }] },
+    
+                { id: 'piper', name: 'パイパー', rarity: 'A', attribute: '物理', role: '異常', faction: 'カリュドーンの子',
+                  description: "強化特殊スキルの広範囲・長持続の回転攻撃により、驚異的な速度で物理異常「強撃」を付与できる。また、「強撃」と同時に敵を「畏縮」状態にし、被ブレイク値を上昇させるデバフも持つため、ブレイク補助も可能。",
+                  priorityStats: { main: '4番: 異常マスタリー, 5番: 物理属性ダメージ/貫通率, 6番: 攻撃力/異常掌握', sub: '異常マスタリー > 攻撃力(%)' },
+                  statGoals: { ideal: '異常マスタリー 350+, 攻撃力 3500+', target: '異常マスタリー 250+, 攻撃力 3000+' },
+                  wEngine: { motif: 'グロウル・マイ・カー', alternatives: ['複合コンパイラ', '電撃リップグロス'] },
+                  builds: [{ disc: { name: 'フリーダム・ブルース x4 + 獣牙のヘヴィメタル x2', desc: '強撃火力重視ビルド' }, team: { composition: 'パイパー + バーニス + (支援役)', strategy: 'その圧倒的な異常蓄積効率から、バーニスのような炎属性異常キャラクターと組ませることで、高頻度の混沌を発生させ、凄まじいダメージを叩き出すことができる。' } }] },
+    
+                { id: 'seth', name: 'セス', rarity: 'A', attribute: '物理', role: '防護', faction: '特務捜査班',
+                  description: "特殊なパリィ能力と、異常パーティに特化した強力なサポート能力を持つ。彼のパリィは成功すると、控えにいたキャラクターに即座に操作が戻るため、防御行動による時間的ロスを最小限に抑えられる。パリィ成功時にチーム全体にシールドと強力な異常マスタリーバフを配る。",
+                  priorityStats: { main: '4番: 攻撃力%/HP%, 5番: エネルギー自動回復, 6番: 攻撃力%/HP%', sub: '攻撃力(%) > HP(%)' },
+                  statGoals: { ideal: '攻撃力 3200+, HP 14000+', target: '攻撃力 2800+, HP 11000+' },
+                  wEngine: { motif: '秩序の守り手・特化型', alternatives: ['ホットスプリング', '恒等式変格'] },
+                  builds: [{ disc: { name: 'プロト・パンク x4 + ホルモン・パンク x2', desc: '汎用サポートビルド' }, team: { composition: 'セス + ジェーン・ドゥ + (撃破役)', strategy: '彼のサポート能力は異常キャラクターに特化しており、特にジェーン・ドゥとは同陣営シナジーも相まって最高のパートナーとなる。' } }] },
+    
+                { id: 'pulchra', name: 'プルクラ', rarity: 'A', attribute: '物理', role: '撃破', faction: 'カリュドーンの子',
+                  description: "控えから味方の攻撃に合わせて追撃が可能な、新しいタイプの撃破役。「猟歩」状態で控えに戻ると、味方の特殊スキル使用時に自動で追加攻撃を行う。短い出場時間でサブ火力とブレイクを担い、味方全体の追加攻撃ダメージをバフする能力も持つ。",
+                  priorityStats: { main: '4番: 会心率/会心ダメージ, 5番: 物理属性ダメージ/攻撃力, 6番: 攻撃力/衝撃力', sub: '会心率 > 会心ダメージ > 攻撃力(%)' },
+                  statGoals: { ideal: '会心率 60%+, 会心ダメージ 120%+, 衝撃力 50%+', target: '会心率 50%, 会心ダメージ 100%, 衝撃力 40%+' },
+                  wEngine: { motif: 'ペーパーカッター', alternatives: ['燃獄ギア', 'まな板の鯉'] },
+                  builds: [{ disc: { name: 'シャドウハーモニー x4 + ショックスター・ディスコ x2', desc: '汎用会心ビルド' }, team: { composition: 'プルクラ + 0号アンビー + アストラ', strategy: '敵に追加攻撃ダメージUPデバフを付与するため、0号アンビーのような追加攻撃を主体とするアタッカーと組むことで、互いの火力を高め合うシナジーが生まれる。' } }] },
+    
+                { id: 'pan', name: '潘引壺', rarity: 'A', attribute: 'エーテル', role: '防護', faction: '雲嶽山',
+                  description: "味方に新ステータス「透徹力」をバフすることに特化したサポーター。強化特殊スキルを撃ってクイック支援で交代するだけのシンプルな操作で、命破アタッカーである儀玄の火力を大幅に引き上げる。",
+                  priorityStats: { main: '4番: 攻撃力%, 5番: エネルギー自動回復, 6番: 攻撃力%', sub: '攻撃力(%) > エネルギー自動回復' },
+                  statGoals: { ideal: '攻撃力 3000+, エネルギー自動回復 160%+', target: '攻撃力 2500+, エネルギー自動回復 140%+' },
+                  wEngine: { motif: '雷鳴が如き八卦', alternatives: ['まな板の鯉'] },
+                  builds: [{ disc: { name: '静寂のアストラ x4 + スイング・ジャズ x2', desc: '汎用サポートビルド' }, team: { composition: '潘引壺 + 儀玄 + クレタ', strategy: '彼の透徹力バフは、儀玄のような命破キャラクターにとって不可欠なサポート。バフ量は潘引壺自身の攻撃力を参照するため、彼の攻撃力を3000まで高めることが育成目標となる。' } }] }
+            ];
+            
+            allWEngines = [
+                // S-Rank W-Engines
+                { name: '招福の虎炉', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '攻撃力', value: '30%'}, role: '撃破', motif: '橘福福', effect: '装備者の攻撃力+20%。装備者が控えにいる時、1秒毎に「虎威」を1層獲得(最大10層)。出場後、「虎威」を全て消費し、1層につきチーム全員の与ダメージ+1.2%(10秒間)。' },
+                { name: '青溟の鳥籠', rank: 'S', baseStat: {name: '基礎攻撃力', value: 743}, advStat: {name: 'HP', value: '30%'}, role: '命破', motif: '儀玄', effect: '装備者のHP+20%。通常攻撃が敵に命中した時、装備者の与ダメージ+5%(最大5層、5秒間)。' },
+                { name: '奪魂の瞑目', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心率', value: '24%'}, role: '撃破', motif: 'トリガー', effect: '装備者の攻撃力+20%。追加攻撃が敵に命中した時、ターゲットの防御力-15%(10秒間)。' },
+                { name: '純然たる犠牲', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心ダメージ', value: '48%'}, role: '強攻', motif: '0号アンビー', effect: '装備者の会心ダメージ+30%。ダッシュ攻撃が敵に命中した時、装備者の会心ダメージ+30%、電気ダメージ+20%(10秒間)。' },
+                { name: '心弦のノクターン', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心率', value: '24%'}, role: '強攻', motif: 'イヴリン', effect: '装備者の会心ダメージ+30%。連携スキルまたは終結スキルを発動した時、装備者の与ダメージ+40%(12秒間)。' },
+                { name: '優美のヴァニティ', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '攻撃力', value: '30%'}, role: '支援', motif: 'アストラ', effect: '装備者の開幕攻撃力+20%。10秒毎にエネルギーを10回復。特殊スキルを発動した時、チーム全員の与ダメージ+15%(10秒間)。' },
+                { name: 'あられ落つ星殿', rank: 'S', baseStat: {name: '基礎攻撃力', value: 743}, advStat: {name: '会心率', value: '24%'}, role: '異常', motif: '星見 雅', effect: '装備者の会心ダメージ+30%。通常攻撃またはダッシュ攻撃が敵に命中した時、装備者の氷ダメージ+40%(8秒間)。' },
+                { name: '刻流の賢者', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '攻撃力', value: '30%'}, role: '異常', motif: '月城 柳', effect: '電気属性の状態異常蓄積効率+25%。状態異常の敵に特殊スキルを当てると、自身の異常マスタリー+80(10秒間)。異常マスタリーが375以上の時、自身が起こす「混沌」ダメージが25%アップする。' },
+                { name: '猛進するキバ', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '衝撃力', value: '18%'}, role: '防護', motif: 'キング・シーザー', effect: '装備者のシールド生成量+20%。パリィ支援を発動した時、チーム全員の与ダメージ+15%、与えるブレイク値+15%(10秒間)。' },
+                { name: '十面百錬の星', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '攻撃力', value: '30%'}, role: '異常', motif: 'アリス', effect: '装備者の異常掌握+40。通常攻撃が敵に命中した時、物理ダメージ+4%(最大10層、8秒間)。' },
+                { name: '狸の七変化', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: 'エネルギー自動回復', value: '60%'}, role: '支援', motif: '浮波 柚葉', effect: '装備者の異常掌握+40。特殊スキルを発動した時、チーム全員の異常マスタリー+60(12秒間)。' },
+                { name: '千面の落日', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心率', value: '24%'}, role: '強攻', motif: 'ヒューゴ', effect: '装備者の会心ダメージ+30%。ブレイク状態の敵に与えるダメージが敵の防御力を30%無視する。' },
+                { name: '鳥は夢へと羽ばたいて', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '異常マスタリー', value: '90'}, role: '異常', motif: 'ビビアン', effect: '装備者の異常マスタリー+60。装備者が控えにいる時、1秒毎に自身の与える状態異常蓄積効率+5%(最大50%)。' },
+                { name: '残心の青籠', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心ダメージ', value: '48%'}, role: '強攻', motif: '浅羽 悠真', effect: '装備者の会心率+15%。ダッシュ攻撃の電気ダメージ+40%。' },
+                { name: '炎心の桂冠', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '衝撃力', value: '18%'}, role: '撃破', motif: 'ライト', effect: '通常攻撃が敵に命中した時、チーム全員の炎・氷属性攻撃の会心ダメージ+5%(最大6層、8秒間)。クイック支援で出場時、自身の衝撃力+30%(10秒間)。' },
+                { name: 'バーニング・シェイカー', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '攻撃力', value: '30%'}, role: '異常', motif: 'バーニス', effect: '装備者が控えにいる時、1秒毎にエネルギーを1.5回復し、与ダメージと異常マスタリーが+5%(最大8層)。出場すると効果はリセットされる。' },
+                { name: '磨き抜かれた切っ先', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '異常マスタリー', value: '90'}, role: '異常', motif: 'ジェーン・ドゥ', effect: '装備者の攻撃力+20%。強撃が敵に命中した時、50%の確率で強撃のクールタイムをリセットする。この効果は5秒毎に1回発動可能。' },
+                { name: '玉壺青氷', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '衝撃力', value: '18%'}, role: '撃破', motif: '青衣', effect: '通常攻撃が敵に命中する毎に、自身の衝撃力+3%(最大10層、5秒間)。10層に達すると、チーム全員の与ダメージ+20%(10秒間)。' },
+                { name: 'ブリムストーン', rank: 'S', baseStat: {name: '基礎攻撃力', value: 684}, advStat: {name: '攻撃力', value: '30%'}, role: '強攻', motif: '11号', effect: '攻撃が敵に命中した時、装備者の攻撃力+5%(最大8層、6秒間)。' },
+                { name: 'ディープシー・ビジター', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心率', value: '24%'}, role: '強攻', motif: 'エレン', effect: '装備者の会心率+15%。特殊スキルを発動した時、装備者の氷ダメージ+30%(10秒間)。' },
+                { name: 'サプレッサーVI型', rank: 'S', baseStat: {name: '基礎攻撃力', value: 713}, advStat: {name: '会心ダメージ', value: '48%'}, role: '強攻', motif: '朱鳶', effect: '装備者の会心率+15%、会心ダメージ+30%。強化特殊スキルを発動後、次の通常攻撃の与ダメージ+100%。' },
+                { name: '鋼の肉球', rank: 'S', baseStat: {name: '基礎攻撃力', value: 684}, advStat: {name: '会心率', value: '24%'}, role: '強攻', motif: '猫又', effect: '装備者の物理ダメージ+20%。背面から敵に攻撃が命中した時、与ダメージ+40%(5秒間)。' },
+                { name: '燃獄ギア', rank: 'S', baseStat: {name: '基礎攻撃力', value: 684}, advStat: {name: '衝撃力', value: '18%'}, role: '撃破', motif: 'クレタ', effect: '装備者の衝撃力+20%。装備者が控えにいる時、1秒毎にエネルギーを1.5回復。' },
+                { name: '拘縛されし者', rank: 'S', baseStat: {name: '基礎攻撃力', value: 684}, advStat: {name: '衝撃力', value: '18%'}, role: '撃破', motif: 'フォン・ライカン', effect: '装備者の通常攻撃の与ダメージ+25%、与えるブレイク値+25%。' },
+                { name: '複合コンパイラ', rank: 'S', baseStat: {name: '基礎攻撃力', value: 684}, advStat: {name: '貫通率', value: '24%'}, role: '異常', motif: 'グレース', effect: '装備者の攻撃力+20%。特殊スキルを発動した時、装備者の異常マスタリー+80(10秒間)。' },
+                { name: '啜り泣くゆりかご', rank: 'S', baseStat: {name: '基礎攻撃力', value: 684}, advStat: {name: '貫通率', value: '24%'}, role: '支援', motif: 'リナ', effect: '装備者が控えにいる時、1秒毎にエネルギーを1.5回復。特殊スキルを発動した時、チーム全員の与ダメージ+15%(10秒間)。' },
+    
+                // A-Rank W-Engines
+                { name: 'エレクトロウォーク', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: 'HP', value: '25%'}, role: '命破', motif: 'なし', effect: '装備者のHP+15%。特殊スキルを発動した時、装備者の透徹力+20%(10秒間)。' },
+                { name: '強音デザイア', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '会心率', value: '20%'}, role: '強攻', motif: 'なし', effect: '装備者の攻撃力+15%。連携スキルまたは終結スキルを発動した時、装備者の与ダメージ+30%(10秒間)。' },
+                { name: '喧嘩腰のボンバルダム', rank: 'A', baseStat: {name: '基礎攻撃力', value: 624}, advStat: {name: 'エネルギー自動回復', value: '50%'}, role: '支援', motif: 'ルーシー', effect: '特殊スキルを発動した時、チーム全員の攻撃力+15%(12秒間)。' },
+                { name: 'ザ・ボールト', rank: 'A', baseStat: {name: '基礎攻撃力', value: 624}, advStat: {name: 'エネルギー自動回復', value: '50%'}, role: '支援', motif: 'ニコ', effect: '特殊スキルを発動した時、チーム全員の与ダメージ+12%(10秒間)。' },
+                { name: 'キャノンローラー', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '会心率', value: '20%'}, role: '強攻', motif: 'なし', effect: '装備者の攻撃力+15%。会心時、攻撃力の120%の追加ダメージを与える(クールタイム2秒)。' },
+                { name: 'デマラ式電池Ⅱ型', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '衝撃力', value: '15%'}, role: '撃破', motif: 'アンビー', effect: '装備者の電気ダメージ+15%。特殊スキル発動時、エネルギーを10回復。' },
+                { name: 'なんちゃってスターライトエンジン', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '会心ダメージ', value: '40%'}, role: '強攻', motif: 'ビリー', effect: '装備者の攻撃力+15%。終結スキルを発動した時、装備者の会心ダメージ+60%(10秒間)。' },
+                { name: 'ハウスキーパー', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '会心ダメージ', value: '40%'}, role: '強攻', motif: 'カリン', effect: '装備者の物理ダメージ+15%。ブレイク状態の敵に与えるダメージ+40%。' },
+                { name: 'ビガー・シリンダー', rank: 'A', baseStat: {name: '基礎攻撃力', value: 624}, advStat: {name: '防御力', value: '41.3%'}, role: '防護', motif: 'ベン', effect: '装備者の防御力+20%。ガード成功時、自身の攻撃力+40%(10秒間)。' },
+                { name: 'ドリルリグ-レッドシャフト', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '会心率', value: '20%'}, role: '撃破', motif: 'アンドー', effect: '装備者の電気ダメージ+15%。ブレイク状態の敵に与える会心ダメージ+40%。' },
+                { name: '恥じらう悪面', rank: 'A', baseStat: {name: '基礎攻撃力', value: 624}, advStat: {name: 'エネルギー自動回復', value: '50%'}, role: '支援', motif: '蒼角', effect: '特殊スキルを発動した時、チーム全員の攻撃力+15%(12秒間)。' },
+                { name: '秩序の守り手・特化型', rank: 'A', baseStat: {name: '基礎攻撃力', value: 624}, advStat: {name: 'HP', value: '25%'}, role: '防護', motif: 'セス', effect: '装備者のシールド生成量+15%。パリィ支援を発動した時、チーム全員の異常マスタリー+40(12秒間)。' },
+                { name: 'ペーパーカッター', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '攻撃力', value: '25%'}, role: '撃破', motif: 'プルクラ', effect: '装備者の物理ダメージ+15%。追加攻撃の与ダメージ+25%。' },
+                { name: '雷鳴が如き八卦', rank: 'A', baseStat: {name: '基礎攻撃力', value: 624}, advStat: {name: '攻撃力', value: '25%'}, role: '防護', motif: '潘引壺', effect: '装備者の攻撃力+15%。クイック支援で出場したメンバーの透徹力+15%(12秒間)。' },
+                { name: 'グロウル・マイ・カー', rank: 'A', baseStat: {name: '基礎攻撃力', value: 594}, advStat: {name: '異常マスタリー', value: '75'}, role: '異常', motif: 'パイパー', effect: '装備者の物理ダメージ+15%。強化特殊スキルを発動した時、自身の異常マスタリー+60(10秒間)。' },
+            ];
+    
+            allDiscs = [
+                { name: 'ウッドペッカー・エレクトロ', set2: '会心率+8%', set4: '通常攻撃/回避反撃/強化特殊スキルの会心時、攻撃力+9%（スタック可、各独立）。', roles: ['強攻', '撃破', '異常'] },
+                { name: 'パファー・エレクトロ', set2: '貫通率+8%', set4: '終結スキルの与ダメージ+20%。終結スキル発動時、チーム全員の攻撃力+15%（10秒間）。', roles: ['強攻', '支援'] },
+                { name: 'ショックスター・ディスコ', set2: '衝撃力+6%', set4: '通常攻撃/ダッシュ攻撃/回避反撃の与えるブレイク値+20%。', roles: ['撃破'] },
+                { name: 'フリーダム・ブルース', set2: '異常マスタリー+30Pt', set4: '強化特殊スキル命中時、ターゲットの対応する状態異常蓄積耐性-20%（10秒間）。', roles: ['異常'] },
+                { name: 'ホルモン・パンク', set2: '攻撃力+10%', set4: '出場時、攻撃力+25%（10秒間）。', roles: ['強攻'] },
+                { name: 'ソウル・ロック', set2: '防御力+16%', set4: '被ダメージ時、そのダメージを40%軽減する（1回の攻撃で1回のみ）。', roles: ['防護'] },
+                { name: 'スイング・ジャズ', set2: 'エネルギー自動回復+20%', set4: '連携スキルまたは終結スキルを発動した時、チーム全体の与ダメージ+15%（10秒間）。', roles: ['支援', '撃破'] },
+                { name: '炎獄のヘヴィメタル', set2: '炎属性ダメージ+10%', set4: '熱傷状態の敵に攻撃が命中した時、装備者の会心率+28%（4秒間）。', roles: ['強攻'] },
+                { name: '混沌のヘヴィメタル', set2: 'エーテル属性ダメージ+10%', set4: '装備者の会心ダメージ+20%。チームが敵に侵蝕状態を付与した時、さらに会心ダメージ+20%（10秒間、スタック可）。', roles: ['強攻'] },
+                { name: '霹靂のヘヴィメタル', set2: '電気属性ダメージ+10%', set4: '感電状態の敵がいる時、装備者の攻撃力+28%。', roles: ['強攻'] },
+                { name: '極地のヘヴィメタル', set2: '氷属性ダメージ+10%', set4: '通常攻撃とダッシュ攻撃の与ダメージ+20%。チームが敵を凍結または砕氷状態にした時、この効果がさらに+100%（10秒間）。', roles: ['強攻'] },
+                { name: '獣牙のヘヴィメタル', set2: '物理属性ダメージ+10%', set4: 'チームが敵に強撃状態を付与した時、装備者の与ダメージ+35%（10秒間）。', roles: ['強攻', '異常'] },
+                { name: 'ケイオス・ジャズ', set2: '異常マスタリー+30Pt', set4: '装備者の炎属性と電気属性ダメージ+15%。装備者が控えにいる時、強化特殊スキルまたは支援攻撃の与ダメージ+20%。', roles: ['異常'] },
+                { name: 'プロト・パンク', set2: 'シールド生成量+15%', set4: 'パリィ支援または回避支援を発動した時、チーム全員の与ダメージ+15%（10秒間）。', roles: ['防護'] },
+                { name: '折枝の刀歌', set2: '会心ダメージ+16%', set4: '装備者の異常掌握が115Pt以上の時、会心ダメージ+30%。チームが敵を凍結または砕氷状態にした時、装備者の会心率+12%（10秒間）。', roles: ['強攻', '異常'] },
+                { name: '静寂のアストラ', set2: '攻撃力+10%', set4: 'クイック支援で出場したメンバーの与ダメージ+8%（3層までスタック可、12秒間）。', roles: ['支援'] },
+                { name: 'シャドウハーモニー', set2: '追加攻撃とダッシュ攻撃の与ダメージ+15%', set4: '追加攻撃またはダッシュ攻撃が敵に命中した時、装備者の攻撃力+6%、会心率+4%（5層までスタック可、8秒間）。', roles: ['強攻', '撃破'] },
+                { name: '「パエトーン」の歌', set2: '異常掌握+8%', set4: '装備者が強化特殊スキルを発動した時、自身の異常マスタリー+45Pt（12秒間）。チームの他メンバーが発動した場合、自身のエーテル属性ダメージ+25%（12秒間）。', roles: ['異常', '支援'] },
+                { name: '雲嶽は我に似たり', set2: 'HP+10%', set4: 'スキルを発動する毎に、会心率+4%（3層までスタック可、8秒間）。3層に達すると、透徹ダメージ+10%。', roles: ['命破'] },
+                { name: '大山を統べる者', set2: '与えるブレイク値+6%', set4: '撃破役割のメンバーが特殊/強化特殊/終結スキルを発動した時、チーム全体の会心ダメージ+15%（12秒間）。装備者の会心率が50%以上の場合、この効果がさらに+15%。', roles: ['撃破'] },
+            ];
+        }
+    
+        // --- LOCALSTORAGE & USER DATA ---
+    
+        /**
+         * Loads user data (owned characters and saved builds) from localStorage.
+         */
+        function loadUserData() {
+            myCharacters = JSON.parse(localStorage.getItem('zzz_my_characters')) || [];
+            myBuilds = JSON.parse(localStorage.getItem('zzz_my_builds')) || [];
+        }
+    
+        /**
+         * Saves the current list of owned characters to localStorage and updates the UI.
+         */
+        function saveMyCharacters() {
+            const checkboxes = document.querySelectorAll('#my-characters-grid input[type="checkbox"]');
+            myCharacters = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
+            localStorage.setItem('zzz_my_characters', JSON.stringify(myCharacters));
+            showToast('マイキャラ情報を保存しました。');
+            closeModal();
+            renderAgents(); // Re-render agents to show owned/unowned status
+        }
+    
+        /**
+         * Saves the current list of builds to localStorage.
+         */
+        function saveMyBuilds() {
+            localStorage.setItem('zzz_my_builds', JSON.stringify(myBuilds));
+            renderMyBuilds();
+            // Toast and close are handled by the creator modal logic
+        }
+        
+        /**
+         * Deletes a build by its ID and updates localStorage and the UI.
+         * @param {string} buildId - The unique ID of the build to delete.
+         */
+        function deleteBuild(buildId) {
+            myBuilds = myBuilds.filter(build => build.id !== buildId);
+            localStorage.setItem('zzz_my_builds', JSON.stringify(myBuilds));
+            showToast('ビルドを削除しました。', 'bg-red-500');
+            renderMyBuilds();
+        }
+    
+        // --- RENDER FUNCTIONS & UI ---
+    
+        /**
+         * Populates filter dropdowns and attaches event listeners for filtering.
+         */
+        function setupFilters() {
+            // Agent filters
+            const attributeFilter = document.getElementById('attribute-filter');
+            const roleFilter = document.getElementById('role-filter');
+            const factionFilter = document.getElementById('faction-filter');
+            
+            [...new Set(allAgents.map(a => a.attribute))].sort().forEach(val => attributeFilter.add(new Option(val, val)));
+            [...new Set(allAgents.map(a => a.role))].sort().forEach(val => roleFilter.add(new Option(val, val)));
+            [...new Set(allAgents.map(a => a.faction))].sort().forEach(val => factionFilter.add(new Option(val, val)));
+            
+            document.querySelectorAll('#agents-section select, #agent-search').forEach(el => el.addEventListener('input', renderAgents));
+    
+            // W-Engine filters
+            const wEngineRoleFilter = document.getElementById('wEngine-role-filter');
+            [...new Set(allWEngines.map(w => w.role))].sort().forEach(role => wEngineRoleFilter.add(new Option(role, role)));
+            document.querySelectorAll('#wEngines-section select, #wEngine-search').forEach(el => el.addEventListener('input', renderWEngines));
+    
+            // Disc filter
+            document.getElementById('disc-search').addEventListener('input', renderDiscs);
+        }
+    
+        /**
+         * Renders agent cards to the grid based on current filter values.
+         */
+        function renderAgents() {
+            const grid = document.getElementById('agent-grid');
+            grid.innerHTML = '';
+            const filters = {
+                rarity: document.getElementById('rarity-filter').value,
+                attribute: document.getElementById('attribute-filter').value,
+                role: document.getElementById('role-filter').value,
+                faction: document.getElementById('faction-filter').value,
+                searchTerm: document.getElementById('agent-search').value.toLowerCase()
+            };
+    
+            const filteredAgents = allAgents.filter(agent => 
+                (filters.rarity === 'all' || agent.rarity === filters.rarity) &&
+                (filters.attribute === 'all' || agent.attribute === filters.attribute) &&
+                (filters.role === 'all' || agent.role === filters.role) &&
+                (filters.faction === 'all' || agent.faction === filters.faction) &&
+                agent.name.toLowerCase().includes(filters.searchTerm)
+            );
+    
+            if (filteredAgents.length === 0) {
+                grid.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">該当するエージェントが見つかりません。</p>`;
+                return;
+            }
+    
+            filteredAgents.forEach(agent => {
+                const card = document.createElement('div');
+                const isOwned = myCharacters.includes(agent.id);
+                card.className = `bg-white rounded-xl shadow-lg overflow-hidden card cursor-pointer ${isOwned ? '' : 'agent-unowned'}`;
+                card.onclick = () => showAgentModal(agent.id);
+                card.innerHTML = `
+                    <div class="p-5">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-xl font-bold text-slate-800">${agent.name}</h3>
+                            <span class="px-3 py-1 text-xs font-bold rounded-full ${rarityClasses[agent.rarity]}">${agent.rarity}</span>
+                        </div>
+                        <div class="flex items-center space-x-2 flex-wrap gap-y-2 text-xs font-medium">
+                            <span class="px-2 py-1 rounded-full ${attributeClasses[agent.attribute]}">${agent.attribute}</span>
+                            <span class="px-2 py-1 rounded-full role-${agent.role}">${agent.role}</span>
+                        </div>
+                    </div>`;
+                grid.appendChild(card);
+            });
+        }
+        
+        /**
+         * Renders W-Engine cards to the list based on current filter values.
+         */
+        function renderWEngines() {
+            const list = document.getElementById('wEngine-list');
+            list.innerHTML = '';
+            const filters = {
+                rank: document.getElementById('wEngine-rank-filter').value,
+                role: document.getElementById('wEngine-role-filter').value,
+                searchTerm: document.getElementById('wEngine-search').value.toLowerCase()
+            };
+    
+            const filteredEngines = allWEngines.filter(w => 
+                (filters.rank === 'all' || w.rank === filters.rank) &&
+                (filters.role === 'all' || w.role === filters.role) &&
+                (w.name.toLowerCase().includes(filters.searchTerm) || (w.motif && w.motif.toLowerCase().includes(filters.searchTerm)))
+            );
+    
+             if (filteredEngines.length === 0) {
+                list.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">該当する音動機が見つかりません。</p>`;
+                return;
+            }
+    
+            filteredEngines.forEach(w => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-lg p-5 transition-all card';
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                           <h3 class="text-xl font-bold text-slate-800">${w.name}</h3>
+                           ${w.motif !== 'なし' ? `<p class="text-xs text-amber-600 font-semibold">モチーフ: ${w.motif}</p>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2">
+                             <span class="text-xs font-semibold px-2 py-1 rounded-full text-white role-${w.role}">${w.role}</span>
+                             <span class="text-xs font-bold px-3 py-1 rounded-full ${rarityClasses[w.rank]}">${w.rank}</span>
+                        </div>
+                    </div>
+                    <div class="text-sm text-slate-600 mb-4 border-t pt-3 mt-3">
+                        <p>${w.effect}</p>
+                    </div>
+                    <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg">
+                        <span class="text-slate-500">${w.baseStat.name}</span>
+                        <span class="font-semibold text-slate-800">${w.baseStat.value}</span>
+                    </div>
+                    <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg mt-1">
+                        <span class="text-slate-500">${w.advStat.name}</span>
+                        <span class="font-semibold text-slate-800">${w.advStat.value}</span>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+    
+        /**
+         * Renders Driver Disc cards to the list based on search term.
+         */
+        function renderDiscs() {
+            const list = document.getElementById('disc-list');
+            list.innerHTML = '';
+            const searchTerm = document.getElementById('disc-search').value.toLowerCase();
+            
+            const filteredDiscs = allDiscs.filter(d => 
+                d.name.toLowerCase().includes(searchTerm) ||
+                d.set2.toLowerCase().includes(searchTerm) ||
+                d.set4.toLowerCase().includes(searchTerm)
+            );
+    
+            if (filteredDiscs.length === 0) {
+                list.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">該当するディスクが見つかりません。</p>`;
+                return;
+            }
+            
+            filteredDiscs.forEach(d => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-lg p-5 transition-all card';
+                card.innerHTML = `
+                    <h3 class="text-xl font-bold text-slate-800 mb-3">${d.name}</h3>
+                    <div class="space-y-2 text-sm">
+                        <div class="bg-slate-100 p-3 rounded-lg">
+                           <p class="font-semibold text-slate-700">2セット効果:</p>
+                           <p class="text-slate-600">${d.set2}</p>
+                        </div>
+                        <div class="bg-amber-50 p-3 rounded-lg">
+                           <p class="font-semibold text-amber-800">4セット効果:</p>
+                           <p class="text-amber-700">${d.set4}</p>
+                        </div>
+                        <div class="text-xs font-medium pt-2">
+                           <span class="font-bold text-slate-500">適合役割: </span>
+                           ${d.roles.map(r => `<span class="px-2 py-1 rounded-full text-white role-${r}">${r}</span>`).join(' ')}
+                        </div>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+    
+        /**
+         * Renders the user's saved builds to the grid.
+         */
+        function renderMyBuilds() {
+            const grid = document.getElementById('my-builds-grid');
+            grid.innerHTML = '';
+    
+            if (myBuilds.length === 0) {
+                grid.innerHTML = `
+                    <div class="md:col-span-2 xl:col-span-3 bg-white/50 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center h-48 text-center p-4">
+                        <p class="text-slate-500 font-semibold text-lg mb-2">保存されたビルドはありません</p>
+                        <p class="text-slate-400 text-sm">右上の「新規ビルド作成」ボタンから、<br>最初のビルドを登録してみましょう！</p>
+                    </div>`;
+                return;
+            }
+    
+            myBuilds.forEach(build => {
+                const agent = allAgents.find(a => a.id === build.agentId);
+                const wEngine = allWEngines.find(w => w.name === build.wEngineName);
+                if (!agent || !wEngine) return;
+    
+                // Create a count of each disc set
+                const discCounts = build.discSetNames.reduce((acc, name) => {
+                    acc[name] = (acc[name] || 0) + 1;
+                    return acc;
+                }, {});
+    
+                const discsHtml = Object.entries(discCounts).map(([setName, count]) => {
+                     const disc = allDiscs.find(d => d.name === setName);
+                     const setEffectCount = count * 2;
+                     return disc ? `<div class="bg-slate-200 text-slate-700 text-xs font-medium px-2 py-1 rounded-md">${disc.name} x${setEffectCount}</div>` : '';
+                }).join('');
+                
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl shadow-lg p-5 flex flex-col justify-between transition hover:shadow-xl';
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-3">
+                            <div>
+                                <h3 class="text-2xl font-bold text-slate-800">${build.name}</h3>
+                                <div class="flex items-center gap-2 mt-1">
+                                    <span class="px-2 py-0.5 text-xs font-bold rounded-full ${rarityClasses[agent.rarity]}">${agent.rarity}</span>
+                                    <span class="text-lg font-semibold text-slate-600">${agent.name}</span>
+                                </div>
+                            </div>
+                            <button onclick="deleteBuild('${build.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1 rounded-full">
+                                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd"></path></svg>
+                            </button>
+                        </div>
+                        <div class="mt-4 space-y-3">
+                            <div>
+                                <h4 class="text-sm font-bold text-amber-600 mb-1">音動機</h4>
+                                <div class="bg-amber-50 text-amber-800 font-semibold p-2 rounded-lg">${wEngine.name}</div>
+                            </div>
+                             <div>
+                                <h4 class="text-sm font-bold text-sky-600 mb-1">ドライバディスク</h4>
+                                <div class="flex flex-wrap gap-2">${discsHtml}</div>
+                            </div>
+                        </div>
+                    </div>`;
+                grid.appendChild(card);
+            });
+        }
+        
+        // --- MODAL HANDLING ---
+    
+        /**
+         * Opens a modal and injects the provided HTML content.
+         * @param {string} modalHtml - The HTML string for the modal's content.
+         */
+        function openModal(modalHtml) {
+            const modalContainer = document.getElementById('modal-container');
+            modalContainer.innerHTML = modalHtml;
+            modalContainer.classList.remove('hidden');
+            modalContainer.classList.add('flex');
+            setTimeout(() => {
+                modalContainer.classList.add('opacity-100');
+                const modalContent = modalContainer.querySelector('.modal-content');
+                if(modalContent) {
+                    modalContent.classList.add('scale-100', 'opacity-100');
+                }
+            }, 10); // Short delay to allow CSS transitions to trigger
+        }
+    
+        /**
+         * Closes the currently active modal.
+         */
+        function closeModal() {
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = modalContainer.querySelector('.modal-content');
+            if (modalContent) {
+                modalContent.classList.remove('scale-100', 'opacity-100');
+            }
+            modalContainer.classList.remove('opacity-100');
+            setTimeout(() => {
+                modalContainer.classList.remove('flex');
+                modalContainer.classList.add('hidden');
+                modalContainer.innerHTML = '';
+            }, 300); // Wait for animations to finish
+        }
+    
+        /**
+         * [BUG FIX] Displays the detailed information modal for a specific agent.
+         * @param {string} agentId - The ID of the agent to display.
+         */
+        function showAgentModal(agentId) {
+            const agent = allAgents.find(a => a.id === agentId);
+            if (!agent) {
+                console.error('Agent not found:', agentId);
+                return;
+            }
+    
+            const formatStats = (stats) => {
+                if (!stats) return '<p>情報なし</p>';
+                return `
+                    <p><strong class="text-amber-600">理想:</strong> ${stats.ideal}</p>
+                    <p><strong class="text-sky-600">目標:</strong> ${stats.target}</p>
+                `;
+            };
+            
+            const formatBuilds = (builds) => {
+                if (!builds || builds.length === 0) return '<li>情報なし</li>';
+                return builds.map(build => `
+                    <div class="bg-slate-100 p-4 rounded-lg mb-3">
+                        <p class="font-bold text-slate-800">${build.disc.name}</p>
+                        <p class="text-xs text-slate-500 mb-2">${build.disc.desc}</p>
+                        <p class="font-semibold text-slate-700 mt-2">推奨チーム:</p>
+                        <p class="text-sm text-slate-600"><strong class="font-medium">${build.team.composition}</strong>: ${build.team.strategy}</p>
+                    </div>
+                `).join('');
+            };
+    
+            const modalHtml = `
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col modal-content scale-95 opacity-0" onclick="event.stopPropagation()">
+                    <div class="p-6 border-b sticky top-0 bg-white z-10">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h2 class="text-3xl font-bold text-slate-800">${agent.name}</h2>
+                                <div class="flex items-center space-x-2 flex-wrap gap-y-2 text-sm font-medium mt-2">
+                                    <span class="px-3 py-1 rounded-full text-xs font-bold ${rarityClasses[agent.rarity]}">${agent.rarity}ランク</span>
+                                    <span class="px-3 py-1 rounded-full text-xs ${attributeClasses[agent.attribute]}">${agent.attribute}</span>
+                                    <span class="px-3 py-1 rounded-full text-xs text-white role-${agent.role}">${agent.role}</span>
+                                    <span class="px-3 py-1 rounded-full text-xs bg-slate-200 text-slate-700">${agent.faction}</span>
+                                </div>
+                            </div>
+                            <button onclick="closeModal()" class="text-3xl text-slate-400 hover:text-slate-800 transition-colors">&times;</button>
+                        </div>
+                    </div>
+                    <div class="p-6 space-y-6 overflow-y-auto custom-scroll">
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-700 mb-2 border-l-4 border-amber-400 pl-3">キャラクター概要</h3>
+                            <p class="text-slate-600 leading-relaxed">${agent.description}</p>
+                        </div>
+    
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-700 mb-2 border-l-4 border-amber-400 pl-3">推奨ステータス</h3>
+                            <div class="bg-slate-50 p-4 rounded-lg space-y-2 text-sm">
+                                <div>
+                                    <p class="font-semibold">優先メインOP:</p>
+                                    <p class="text-slate-600">${agent.priorityStats.main}</p>
+                                </div>
+                                <div>
+                                    <p class="font-semibold">優先サブOP:</p>
+                                    <p class="text-slate-600">${agent.priorityStats.sub}</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                         <div>
+                            <h3 class="text-xl font-bold text-slate-700 mb-2 border-l-4 border-amber-400 pl-3">ステータス目標値</h3>
+                            <div class="bg-slate-50 p-4 rounded-lg text-sm space-y-1">
+                                ${formatStats(agent.statGoals)}
+                            </div>
+                        </div>
+    
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-700 mb-2 border-l-4 border-amber-400 pl-3">推奨ビルド</h3>
+                            ${formatBuilds(agent.builds)}
+                        </div>
+    
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-700 mb-2 border-l-4 border-amber-400 pl-3">推奨音動機</h3>
+                             <div class="bg-slate-50 p-4 rounded-lg text-sm space-y-1">
+                                <p><strong class="text-amber-600">最適 (モチーフ):</strong> ${agent.wEngine.motif}</p>
+                                <p><strong class="text-sky-600">代替:</strong> ${agent.wEngine.alternatives.join(', ')}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-4 border-t mt-auto bg-slate-50 rounded-b-2xl text-right">
+                        <button onclick="closeModal()" class="bg-slate-600 hover:bg-slate-700 text-white font-bold py-2 px-6 rounded-lg transition duration-300">閉じる</button>
+                    </div>
+                </div>
+            `;
+            openModal(modalHtml);
+        }
+    
+        /**
+         * Displays the modal for managing the user's owned characters.
+         */
+        function showMyCharactersModal() {
+            const agentGridHtml = allAgents.sort((a,b) => a.name.localeCompare(b.name, 'ja')).map(agent => `
+                <label for="char-${agent.id}" class="cursor-pointer block bg-slate-50 hover:bg-amber-50 border-2 ${myCharacters.includes(agent.id) ? 'border-amber-400' : 'border-transparent'} rounded-lg p-2 transition-all duration-200">
+                    <input type="checkbox" id="char-${agent.id}" value="${agent.id}" class="hidden" ${myCharacters.includes(agent.id) ? 'checked' : ''}>
+                    <div class="flex items-center gap-3">
+                        <span class="px-2 py-0.5 text-xs font-bold rounded-full ${rarityClasses[agent.rarity]}">${agent.rarity}</span>
+                        <span class="font-semibold text-slate-700">${agent.name}</span>
+                    </div>
+                </label>`).join('');
+    
+            const modalHtml = `
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col modal-content scale-95 opacity-0" onclick="event.stopPropagation()">
+                    <div class="p-6 border-b">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-2xl font-bold text-slate-800">マイキャラ管理</h2>
+                            <button onclick="closeModal()" class="text-3xl text-slate-400 hover:text-slate-800 transition-colors">&times;</button>
+                        </div>
+                        <p class="text-slate-500 mt-1">所持しているエージェントを選択してください。</p>
+                    </div>
+                    <div id="my-characters-grid" class="p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 overflow-y-auto custom-scroll">
+                        ${agentGridHtml}
+                    </div>
+                    <div class="p-6 border-t mt-auto bg-slate-50 rounded-b-2xl">
+                        <button onclick="saveMyCharacters()" class="w-full bg-amber-400 hover:bg-amber-500 text-white font-bold py-3 px-4 rounded-lg transition duration-300">保存して閉じる</button>
+                    </div>
+                </div>`;
+            openModal(modalHtml);
+    
+            // [BUG FIX] Add event listener to update UI instantly on click
+            const grid = document.getElementById('my-characters-grid');
+            grid.addEventListener('change', (e) => {
+                if (e.target.type === 'checkbox') {
+                    const label = e.target.closest('label');
+                    if (e.target.checked) {
+                        label.classList.add('border-amber-400');
+                        label.classList.remove('border-transparent');
+                    } else {
+                        label.classList.remove('border-amber-400');
+                        label.classList.add('border-transparent');
+                    }
+                }
+            });
+        }
+        
+        /**
+         * Displays the modal for creating a new custom build.
+         */
+        function showBuildCreatorModal() {
+            const ownedAgents = allAgents.filter(a => myCharacters.includes(a.id)).sort((a,b) => a.name.localeCompare(b.name, 'ja'));
+            const unownedAgents = allAgents.filter(a => !myCharacters.includes(a.id)).sort((a,b) => a.name.localeCompare(b.name, 'ja'));
+            
+            const agentOptions = `
+                <optgroup label="マイキャラ">
+                    ${ownedAgents.map(a => `<option value="${a.id}">${a.name}</option>`).join('')}
+                </optgroup>
+                <optgroup label="その他">
+                    ${unownedAgents.map(a => `<option value="${a.id}">${a.name}</option>`).join('')}
+                </optgroup>
+            `;
+    
+            const wEngineOptions = allWEngines.sort((a,b) => b.rank.localeCompare(a.rank) || a.name.localeCompare(b.name, 'ja')).map(w => `<option value="${w.name}">${w.rank} | ${w.name}</option>`).join('');
+            const discOptions = `<option value="">--- 2セット効果 ---</option>` + allDiscs.sort((a,b) => a.name.localeCompare(b.name, 'ja')).map(d => `<option value="${d.name}">${d.name}</option>`).join('');
+            const disc4SetOptions = `<option value="">--- 4セット効果 ---</option>` + allDiscs.sort((a,b) => a.name.localeCompare(b.name, 'ja')).map(d => `<option value="${d.name}">${d.name}</option>`).join('');
+    
+            const modalHtml = `
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col modal-content scale-95 opacity-0" onclick="event.stopPropagation()">
+                    <div class="p-6 border-b">
+                         <div class="flex justify-between items-center">
+                            <h2 class="text-2xl font-bold text-slate-800">新規ビルド作成</h2>
+                            <button onclick="closeModal()" class="text-3xl text-slate-400 hover:text-slate-800 transition-colors">&times;</button>
+                        </div>
+                    </div>
+                    <form id="build-form" class="p-6 space-y-4 overflow-y-auto custom-scroll">
+                        <div>
+                            <label for="build-name" class="block text-sm font-bold text-slate-700 mb-1">ビルド名</label>
+                            <input type="text" id="build-name" placeholder="例：猫又 会心特化ビルド" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-400 focus:border-transparent" required>
+                        </div>
+                        <div>
+                            <label for="build-agent" class="block text-sm font-bold text-slate-700 mb-1">エージェント</label>
+                            <select id="build-agent" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg form-select focus:ring-2 focus:ring-indigo-400 focus:border-transparent">${agentOptions}</select>
+                        </div>
+                        <div>
+                            <label for="build-wengine" class="block text-sm font-bold text-slate-700 mb-1">音動機</label>
+                            <select id="build-wengine" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg form-select focus:ring-2 focus:ring-indigo-400 focus:border-transparent">${wEngineOptions}</select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">ドライバディスク</label>
+                            <div class="space-y-2">
+                                <select id="build-disc-4set" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg form-select focus:ring-2 focus:ring-indigo-400 focus:border-transparent">${disc4SetOptions}</select>
+                                <select id="build-disc-2set" class="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg form-select focus:ring-2 focus:ring-indigo-400 focus:border-transparent">${discOptions}</select>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-2">4セット効果を1つ、2セット効果を1つ選択してください。4セット効果が必要ない場合は、2セット効果を2つ選択してください。</p>
+                        </div>
+                    </form>
+                    <div class="p-6 border-t mt-auto bg-slate-50 rounded-b-2xl">
+                        <button id="save-build-btn" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300">このビルドを保存</button>
+                    </div>
+                </div>`;
+            openModal(modalHtml);
+    
+            const disc4SetSelect = document.getElementById('build-disc-4set');
+            const disc2SetSelect = document.getElementById('build-disc-2set');
+            
+            // Logic to handle disc selection. A 4-set and 2-set can be chosen.
+            // Or if 4-set is none, user should be able to select a second 2-set.
+            // This simplified version takes one 4-set and one 2-set.
+            
+            document.getElementById('save-build-btn').onclick = () => {
+                const form = document.getElementById('build-form');
+                if (!form.checkValidity()) {
+                    form.reportValidity();
+                    return;
+                }
+    
+                const disc4Set = disc4SetSelect.value;
+                const disc2Set = disc2SetSelect.value;
+                
+                let discSetNames = [];
+                if (disc4Set) {
+                    discSetNames.push(disc4Set, disc4Set);
+                }
+                if (disc2Set) {
+                    discSetNames.push(disc2Set);
+                }
+    
+                if (discSetNames.length === 0) {
+                     showToast('ディスクを最低1つは選択してください。', 'bg-red-500');
+                     return;
+                }
+    
+                const newBuild = {
+                    id: `build_${Date.now()}`,
+                    name: document.getElementById('build-name').value,
+                    agentId: document.getElementById('build-agent').value,
+                    wEngineName: document.getElementById('build-wengine').value,
+                    discSetNames: discSetNames
+                };
+    
+                myBuilds.push(newBuild);
+                saveMyBuilds();
+                showToast('ビルドを保存しました。');
+                closeModal();
+            };
+        }
+        
+        /**
+         * Shows a temporary notification toast at the bottom of the screen.
+         * @param {string} message - The message to display.
+         * @param {string} [bgColor='bg-green-500'] - The Tailwind CSS background color class.
+         */
+        function showToast(message, bgColor = 'bg-green-500') {
+            const toast = document.createElement('div');
+            toast.className = `fixed bottom-5 right-5 text-white py-2 px-4 rounded-lg shadow-xl transform translate-y-20 opacity-0 transition-all duration-300 z-[100] ${bgColor}`;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.remove('translate-y-20', 'opacity-0');
+            }, 100);
+    
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+        
+        // --- PAGE LOGIC & INITIALIZATION ---
+    
+        /**
+         * Changes the visible content section of the page.
+         * @param {string} sectionName - The name of the section to show.
+         */
+        function changeSection(sectionName) {
+            ['agents', 'wEngines', 'discs', 'my-builds', 'ai-strategy'].forEach(id => {
+                document.getElementById(`${id}-section`).classList.add('hidden');
+                document.getElementById(`nav-${id}`).classList.remove('active');
+            });
+    
+            document.getElementById(`${sectionName}-section`).classList.remove('hidden');
+            const activeLink = document.getElementById(`nav-${sectionName}`);
+            activeLink.classList.add('active');
+            document.getElementById('header-title').textContent = activeLink.textContent.trim();
+            
+            // Update header action buttons based on the current section
+            const headerActions = document.getElementById('header-actions');
+            headerActions.innerHTML = '';
+            if (sectionName === 'agents') {
+                headerActions.innerHTML = `<button onclick="showMyCharactersModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2 px-4 rounded-lg text-sm transition">マイキャラ管理</button>`;
+            } else if (sectionName === 'my-builds') {
+                headerActions.innerHTML = `<button onclick="showBuildCreatorModal()" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg text-sm transition">新規ビルド作成</button>`;
+            }
+            
+            // Close mobile sidebar on navigation
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+            sidebar.classList.add('-translate-x-full');
+            overlay.classList.add('hidden');
+        }
+    
+        // --- AI & PROMPT LOGIC ---
+    
+        /**
+         * Constructs a highly detailed, context-rich prompt for a generative AI model.
+         * This function is the core of the "AI Strategy Room" feature.
+         * @param {string} userQuery - The user's question.
+         * @param {boolean} [usePersonalData=false] - Whether to include user's personal data in the prompt.
+         * @returns {string} The complete, formatted prompt string.
+         */
+        function generateAiPrompt(userQuery, usePersonalData = false) {
+            let context = "";
+            
+            // 1. Add personalized user data if requested
+            if (usePersonalData) {
+                const ownedAgents = myCharacters.map(id => allAgents.find(a => a.id === id)?.name).filter(Boolean);
+                context += "### ユーザーの個人情報\n";
+                context += `**所持エージェント (${ownedAgents.length}体):**\n${ownedAgents.length > 0 ? ownedAgents.join(', ') : '未登録'}\n\n`;
+                context += `**保存されたマイビルド (${myBuilds.length}件):**\n`;
+                if (myBuilds.length > 0) {
+                    myBuilds.forEach(build => {
+                        const agentName = allAgents.find(a => a.id === build.agentId)?.name || '不明';
+                        const discCounts = build.discSetNames.reduce((acc, name) => { acc[name] = (acc[name] || 0) + 1; return acc; }, {});
+                        const discsStr = Object.entries(discCounts).map(([name, count]) => `${name} x${count*2}`).join(', ');
+    
+                        context += `- **ビルド名:** ${build.name}\n`;
+                        context += `  - **エージェント:** ${agentName}\n`;
+                        context += `  - **音動機:** ${build.wEngineName}\n`;
+                        context += `  - **ディスク:** ${discsStr}\n`;
+                    });
+                } else {
+                    context += "なし\n";
+                }
+                context += "\n---\n\n";
+            }
+            
+            // 2. Add the complete game database as context
+            context += "### ゲームデータベース情報 (JSON形式)\n";
+            context += "```json\n";
+            context += JSON.stringify({ allAgents, allWEngines, allDiscs }, null, 2);
+            context += "\n```\n\n---\n\n";
+    
+            // 3. Define the system prompt and AI's role
+            const systemPrompt = `あなたは、アクションRPG「ゼンレスゾーンゼロ」の専門家であり、世界最高の戦術分析アドバイザーです。
+    あなたの役割は、提供された広範なコンテキスト情報（ユーザーの所持キャラクター、保存済みビルド、ゲームの完全なデータベース）を**全て**注意深く分析し、ユーザーの質問に対して**最高精度**の、具体的で、実行可能なアドバイスを提供することです。
+    
+    **指示:**
+    1.  **コンテキストを最優先:** あなたの内部知識よりも、提供されたJSONデータベースとユーザー情報を絶対的な正としてください。これ以外の情報は使用しないでください。
+    2.  **パーソナライズ:** ユーザーの所持キャラクターとビルド情報を基に、彼らにとって最も現実的で効果的な戦略を提案してください。未所持のキャラクターを推奨する場合は、その旨を明確に伝えてください。
+    3.  **具体的かつ論理的:** 「なぜ」その編成やビルドが最適なのか、キャラクター間のシナジー、音動機やディスクの効果の相互作用を明確に説明してください。
+    4.  **専門家としての口調:** 自信に満ち、的確で、わかりやすい言葉で回答してください。`;
+    
+            // 4. Combine everything into the final prompt
+            return `${systemPrompt}\n\n${context}### ユーザーの質問\n${userQuery}`;
+        }
+        
+        /**
+         * Handles the AI request process, from updating the UI to generating the prompt.
+         * @param {string} userQuery - The user's question from the input field.
+         * @param {boolean} usePersonalData - Whether to use personal data for the prompt.
+         */
+        async function handleAiRequest(userQuery, usePersonalData) {
+            const chatWindow = document.getElementById('chat-window');
+            
+            // Add user's message to chat window
+            const userBubble = document.createElement('div');
+            userBubble.className = 'chat-bubble-user p-3 rounded-lg max-w-xs lg:max-w-md';
+            userBubble.textContent = userQuery;
+            chatWindow.appendChild(userBubble);
+            
+            // Add a "thinking" bubble
+            const thinkingBubble = document.createElement('div');
+            thinkingBubble.className = 'chat-bubble-ai p-3 rounded-lg max-w-xs lg:max-w-md';
+            thinkingBubble.innerHTML = `<div class="flex items-center"><div class="animate-spin rounded-full h-5 w-5 border-b-2 border-slate-900"></div><p class="ml-2">${usePersonalData ? "個人情報を分析中..." : "考え中..."}</p></div>`;
+            chatWindow.appendChild(thinkingBubble);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+    
+            // --- API Call Simulation ---
+            setTimeout(() => {
+                const errorMessage = `APIキーが設定されていないため、リクエストを送信できません。<br><br><strong>開発者向け情報:</strong><br>この機能は、生成されたプロンプトをAIモデルに送信することで動作します。コンソールで生成されたプロンプトを確認できます。`;
+                thinkingBubble.innerHTML = errorMessage;
+                thinkingBubble.classList.add('text-red-700', 'bg-red-100');
+                chatWindow.scrollTop = chatWindow.scrollHeight;
+            }, 1500);
+    
+            const fullPrompt = generateAiPrompt(userQuery, usePersonalData);
+            console.log("--- Generated AI Prompt ---");
+            console.log(fullPrompt);
+        }
+    
+        /**
+         * Main function executed when the window loads.
+         * Initializes the application, sets up event listeners, and performs initial rendering.
+         */
+        window.onload = () => {
+            loadUserData();
+            initializeData();
+            setupFilters();
+            
+            // Initial render of all sections
+            changeSection('agents');
+            renderAgents(); // FIX: Explicitly call renderAgents on load
+            renderWEngines();
+            renderDiscs();
+            renderStatGrowthTables();
+            createCharts();
+            renderMyBuilds();
+            
+            // Event Listeners
+            document.getElementById('modal-container').addEventListener('click', (e) => {
+                if(e.target === e.currentTarget) closeModal();
+            });
+    
+            // AI Chat Listeners
+            const chatInput = document.getElementById('chat-input');
+            document.getElementById('chat-submit').addEventListener('click', () => {
+                if (chatInput.value.trim()) {
+                    handleAiRequest(chatInput.value, false);
+                    chatInput.value = '';
+                }
+            });
+            chatInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && chatInput.value.trim()) {
+                    handleAiRequest(chatInput.value, false);
+                    chatInput.value = '';
+                }
+            });
+            document.getElementById('personal-ai-submit').addEventListener('click', () => {
+                const query = chatInput.value.trim() || '私の手持ちキャラとビルドを分析して、最強のチーム編成と今後の育成方針についてアドバイスをください。';
+                handleAiRequest(query, true);
+                chatInput.value = '';
+            });
+    
+            document.getElementById('guide-submit').addEventListener('click', () => {
+                document.getElementById('guide-output').innerHTML = '<p class="text-red-500">API機能は現在利用できません。</p>';
+            });
+    
+            // Mobile sidebar toggle
+            const menuBtn = document.getElementById('menu-btn');
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+            menuBtn.addEventListener('click', () => {
+                sidebar.classList.toggle('-translate-x-full');
+                overlay.classList.toggle('hidden');
+            });
+            overlay.addEventListener('click', () => {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            });
+        };
+        
+        // --- UTILITY & CHART FUNCTIONS ---
+    
+        /**
+         * Renders the data into the stat growth tables.
+         */
+        function renderStatGrowthTables() {
+            const mainTable = document.getElementById('main-stats-table');
+            const subTable = document.getElementById('sub-stats-table');
+            mainTable.innerHTML = mainStatsGrowth.map(s => `
+                <tr class="bg-white border-b hover:bg-slate-50">
+                    <th scope="row" class="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">${s.name}</th>
+                    <td class="px-4 py-3">${s.initial}</td>
+                    <td class="px-4 py-3">${s.perHit}</td>
+                </tr>`).join('');
+            subTable.innerHTML = subStatsGrowth.map(s => `
+                <tr class="bg-white border-b hover:bg-slate-50">
+                    <th scope="row" class="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">${s.name}</th>
+                    <td class="px-4 py-3">${s.initial}</td>
+                    <td class="px-4 py-3">${s.perHit}</td>
+                </tr>`).join('');
+        }
+    
+        /**
+         * Creates the summary charts on the Agents page using Chart.js.
+         */
+        function createCharts() {
+            const roleCtx = document.getElementById('role-chart').getContext('2d');
+            const attributeCtx = document.getElementById('attribute-chart').getContext('2d');
+            
+            const roleCounts = allAgents.reduce((acc, agent) => {
+                acc[agent.role] = (acc[agent.role] || 0) + 1;
+                return acc;
+            }, {});
+    
+            const attributeCounts = allAgents.reduce((acc, agent) => {
+                acc[agent.attribute] = (acc[agent.attribute] || 0) + 1;
+                return acc;
+            }, {});
+    
+            const chartOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { font: { size: 12 } } } }
+            };
+    
+            roleChart = new Chart(roleCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(roleCounts),
+                    datasets: [{
+                        label: '役割分布',
+                        data: Object.values(roleCounts),
+                        backgroundColor: Object.keys(roleCounts).map(role => roleColors[role] || '#cccccc'),
+                        borderColor: '#f1f5f9',
+                        borderWidth: 3
+                    }]
+                },
+                options: chartOptions
+            });
+    
+            attributeChart = new Chart(attributeCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(attributeCounts),
+                    datasets: [{
+                        label: '属性分布',
+                        data: Object.values(attributeCounts),
+                        backgroundColor: Object.keys(attributeCounts).map(attr => attributeColors[attr] || '#cccccc'),
+                        borderColor: '#f1f5f9',
+                        borderWidth: 3
+                    }]
+                },
+                options: chartOptions
+            });
+        }
+    </script>
+</body>
+</html>
